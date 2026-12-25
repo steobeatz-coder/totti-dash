@@ -4,6 +4,8 @@ name: iPhone IPA
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write      # solo per salvare il .ipa nel ramo 'ipa'
 jobs:
   ipa:
     runs-on: macos-15
@@ -51,3 +53,13 @@ jobs:
         with:
           name: TottiDash2027-iPhone
           path: TottiDash2027-non-firmato.ipa
+      - name: Salva il file nel ramo ipa
+        run: |
+          D="$RUNNER_TEMP/ramo"
+          mkdir -p "$D"
+          cp TottiDash2027-non-firmato.ipa "$D/TottiDash2027-iPhone.ipa"
+          cd "$D"
+          git init -q -b ipa
+          git add .
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "App iPhone non firmata"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ipa
