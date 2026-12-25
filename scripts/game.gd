@@ -1,0 +1,862 @@
+class_name Game
+extends Node
+## Partita: orologio musicale, disegno, effetti, HUD, modalita' (level, practice, drill, survival).
+
+const TS := 32.0
+static var data: Dictionary = {}
+var main: Node
+var mode := "level"
+var idx := 0
+var info: Dictionary
+var sim: Sim
+var lv: LevelData
+var bpm := 128.0
+var pitch := 1.0
+var theme := 0
+var t := 0.0                 # orologio musicale (secondi)
+var started := false
+var state := "play"          # play dead win pause
+var dead_t := 0.0
+var attempt := 0
+var cps: Array = []
+var pending_cp = null
+var cp_mark := 0
+var hold := false
+var touches := {}
+static var bot := false      # usati dai test automatici
+static var sync := true
+var bdrop := Backdrop.new()
+var world := Node2D.new()
+var glow := Node2D.new()
+var hud := CanvasLayer.new()
+var hudc := Control.new()
+var overlay: Control
+var parts: Array = []        # particelle: pos vel life max idx col size
+var hist: Array[Vector2] = []
+var shake := 0.0
+var flash := 0.0
+var flash_c := Color.WHITE
+var spin := 0.0
+var land_t := 9.0
+var dp := Vector2.ZERO       # corpo comico
+var dv := Vector2.ZERO
+var bar_fill: ColorRect
+var pct_l: Label
+var joke_l: Label
+var info_l: Label
+var boss_l: Label
+var cp_btns: Array = []
+var new_best := false
+var boss_hit := 9.0
+var boss_dead := 0.0
+var shots: Array = []        # palloni d'oro verso il boss
+var skin := {}
+var trail := {}
+var part := {}
+var anim := {}
+var bars_added := 0
+var chunk_last := ""
+var music := "l1"
+var loop := false
+var tut_ok := 0
+
+static func load_data() -> Dictionary:
+	if data.is_empty():
+		data = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
+	return data
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	load_data()
+	skin = Looks.cur("skin"); trail = Looks.cur("trail"); part = Looks.cur("part"); anim = Looks.cur("anim")
+	match mode:
+		"drill":
+			info = data.drills[idx]
+			bpm = 140.0; pitch = 0.8; music = "survival"; loop = true
+			theme = idx % 8
+		"survival":
+			info = {name = "SOPRAVVIVENZA", id = "surv"}
+			bpm = 140.0; music = "survival"; loop = true
+			theme = randi() % 8
+		_:
+			info = data.levels[idx]
+			bpm = info.bpm; music = info.music; theme = int(info.theme)
+			Save.d.last = idx
+	bdrop.theme = str(theme)
+	add_child(bdrop)
+	world.draw.connect(_draw_world)
+	add_child(world)
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = m
+	glow.draw.connect(_draw_glow)
+	add_child(glow)
+	hud.layer = 10
+	add_child(hud)
+	hudc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hudc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hudc)
+	_make_hud()
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+	restart(true)
+
+func vs() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+func gy() -> float:
+	return vs().y - 70.0
+
+# ------------------------------------------------------------ HUD
+var bar_bg: ColorRect
+var pause_b: Button
+func _make_hud() -> void:
+	bar_bg = ColorRect.new()
+	bar_bg.color = Color(0.08, 0.01, 0.06, 0.8)
+	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hudc.add_child(bar_bg)
+	bar_fill = ColorRect.new()
+	bar_fill.color = Color("f7b41c")
+	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hudc.add_child(bar_fill)
+	pct_l = UI.label(hudc, "0%", Rect2(0, 0, 90, 16), 8, "ffffff", HORIZONTAL_ALIGNMENT_LEFT, true)
+	joke_l = UI.label(hudc, "", Rect2(0, 0, 600, 60), 12, "ffe066", HORIZONTAL_ALIGNMENT_CENTER, true, true)
+	info_l = UI.label(hudc, "", Rect2(0, 0, 600, 24), 18, "ffffff")
+	boss_l = UI.label(hudc, "", Rect2(0, 0, 300, 16), 8, "ff5a4a", HORIZONTAL_ALIGNMENT_CENTER, true)
+	pause_b = UI.button(hudc, "II", Rect2(0, 0, 40, 34), pause, 10)
+	if mode == "practice":
+		cp_btns = [UI.button(hudc, "SALVA", Rect2(0, 0, 70, 40), add_cp, 8, true), UI.button(hudc, "TOGLI", Rect2(0, 0, 70, 40), del_cp, 8)]
+
+func _layout() -> void:
+	var v := vs()
+	var w := v.x * 0.42
+	bar_bg.position = Vector2((v.x - w) / 2 - 2, 8); bar_bg.size = Vector2(w + 4, 10)
+	bar_fill.position = Vector2((v.x - w) / 2, 10)
+	pct_l.position = Vector2((v.x + w) / 2 + 8, 5)
+	joke_l.size.x = v.x - 40; joke_l.position = Vector2(20, 84)
+	info_l.size.x = v.x - 120; info_l.position = Vector2(60, 24)
+	boss_l.position = Vector2((v.x - 300) / 2, 50)
+	pause_b.position = Vector2(v.x - 64 - UI.inset(v.x), 6)
+	for q in cp_btns.size():
+		cp_btns[q].position = Vector2(v.x / 2 - 74 + q * 78, v.y - 46)
+	bdrop.ground_y = gy()
+
+func set_bar(f: float) -> void:
+	bar_fill.size = Vector2(vs().x * 0.42 * clamp(f, 0.0, 1.0), 6)
+
+func on_button(p: Vector2) -> bool:
+	for b: Button in [pause_b] + cp_btns:
+		if b.visible and b.get_global_rect().grow(4).has_point(p):
+			return true
+	return false
+
+# ------------------------------------------------------------ ciclo
+func progress() -> float:
+	return clamp(sim.beat / lv.win_beat, 0.0, 1.0)
+
+func pct() -> int:
+	return 100 if sim.won else int(progress() * 100)
+
+func restart(first := false) -> void:
+	attempt += 1
+	if mode in ["level", "practice"]:
+		Save.d.attempts[info.id] = int(Save.d.attempts.get(info.id, 0)) + 1
+	if mode == "survival":
+		lv = LevelData.new()
+		lv.speeds.append(Vector3(0, 0, 4))
+		bars_added = 0
+		for c in ["....", "1...", "1.1."]:
+			lv.add(c)
+		lv.sort()
+		lv.win_beat = 1e9
+		grow()
+	elif first or lv == null:
+		lv = LevelData.from_bars(info.bars)
+	sim = Sim.new(lv)
+	for o in lv.objs:
+		o.used = false; o.used_at = -99.0
+	var b0 := 0.0
+	if not cps.is_empty():
+		sim.restore(cps[-1])
+		b0 = sim.beat - 2.0
+	pending_cp = null
+	cp_mark = int((b0 + 2.12) / (16 if mode == "practice" else 4)) if not cps.is_empty() else 0
+	state = "play"
+	hist.clear(); parts.clear(); shots.clear()
+	new_best = false; boss_dead = 0.0; boss_hit = 9.0; spin = 0.0; dead_t = 0.0
+	joke_l.text = ""
+	pause_b.visible = true
+	bdrop.dim = 0.0
+	hold = false
+	t = b0 * 60.0 / bpm
+	started = true
+	if t < 0:
+		t = 0.0
+	Snd.song(music, fposmod(t, _len()), pitch, loop)
+	if mode == "drill":
+		info_l.text = info.text
+	elif mode == "survival":
+		info_l.text = "RECORD: %d m" % Save.survival_best()
+	else:
+		info_l.text = "TENTATIVO %d" % attempt
+	info_l.modulate.a = 1.0
+
+func _len() -> float:
+	var s := Snd.music.stream
+	return s.get_length() if loop and s else 100000.0
+
+func grow() -> void:
+	# sopravvivenza: aggiunge battute sempre piu' difficili
+	if sim and sim.lo > 200:
+		lv.objs = lv.objs.slice(sim.lo); sim.lo = 0
+	for q in 4:
+		bars_added += 1
+		if bars_added in [16, 48]:
+			lv.add(">5" if bars_added == 16 else ">6")
+		var tier := clampi(bars_added / 9, 0, 3)
+		if tier > 0 and randf() < 0.3:
+			tier -= 1
+		var l: Array = data.survival[tier]
+		var c: String = l[randi() % l.size()]
+		while c == chunk_last:
+			c = l[randi() % l.size()]
+		chunk_last = c
+		lv.add(c)
+		if bars_added % 8 == 0:
+			lv.add("....")
+	lv.sort()
+
+func beat_now() -> float:
+	return (t - Save.d.offset / 1000.0) * bpm / 60.0
+
+func _process(dt: float) -> void:
+	dt = min(dt, 0.1)
+	if state == "pause":
+		return
+	if state in ["play", "win"]:
+		_clock(dt)
+	if state == "play":
+		var target := beat_now()
+		var guard := 0
+		while (sim.i + 1) * Sim.DT <= target and guard < 64:
+			guard += 1
+			sim.step(sim.autoplay() if bot else hold)
+			if not sim.events.is_empty():
+				for e in sim.events:
+					_event(e)
+				sim.events.clear()
+			if sim.dead or sim.won:
+				break
+		if state == "play":
+			_tick(dt)
+	elif state == "dead":
+		dead_t += dt
+		dv.y -= 26 * dt
+		dp += dv * dt
+		if dp.y < 0.4 and dv.y < 0:
+			dp.y = 0.4; dv.y *= -0.45; dv.x *= 0.6
+		if dead_t > (1.15 if mode != "survival" else 1.4):
+			_after_death()
+	_fx(dt)
+	bdrop.beat = beat_now()
+	bdrop.scroll = _vx() * TS
+	bdrop.queue_redraw()
+	world.queue_redraw()
+	glow.queue_redraw()
+
+func _clock(dt: float) -> void:
+	t += dt * pitch
+	if sync and Snd.music.playing:
+		var a := Snd.music.get_playback_position() + (AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()) * pitch
+		var l := _len()
+		var diff := a - t
+		if loop:
+			diff = fposmod(a - fposmod(t, l) + l * 0.5, l) - l * 0.5
+		if absf(diff) > 0.1:
+			t += diff
+		else:
+			t += diff * min(1.0, dt * 4.0)
+
+func _tick(dt: float) -> void:
+	hist.append(Vector2(sim.px, sim.y))
+	if hist.size() > 16:
+		hist.pop_front()
+	land_t += dt
+	if not sim.grounded and not sim.fly:
+		spin += dt * bpm / 60.0
+	if info_l.text != "" and sim.beat > 6 and mode != "drill":
+		info_l.modulate.a = move_toward(info_l.modulate.a, 0.0, dt * 2)
+	if mode == "survival":
+		pct_l.text = "%d m" % int(sim.px)
+		set_bar(sim.px / max(100.0, float(Save.survival_best())))
+		if sim.beat > lv.cb - 24.0:
+			grow()
+	else:
+		pct_l.text = "%d%%" % pct()
+		set_bar(progress())
+	if mode in ["practice", "drill"]:
+		var step := 16 if mode == "practice" else 4
+		var b := int((sim.beat + 0.12) / step)      # numero di traguardi superati
+		if b > cp_mark and pending_cp == null and (sim.grounded or sim.fly):
+			cp_mark = b
+			pending_cp = sim.snapshot()
+		if pending_cp != null and sim.i > pending_cp.i + 64:
+			cps.append(pending_cp); pending_cp = null
+	if sim.fly and int(sim.beat * 16) % 2 == 0 and hold:
+		_emit(Vector2(sim.px - 0.7, sim.y - 0.4), 1, 0, Color("ffd257"), 2.0)
+	if lv.hp > 0 and sim.beat >= lv.boss_from and (sim.beat < lv.boss_to):
+		boss_l.text = "PALLONE SUPREMO"
+	else:
+		boss_l.text = ""
+
+func add_cp() -> void:
+	if state == "play" and not sim.dead:
+		cps.append(sim.snapshot())
+		Snd.play("check")
+
+func del_cp() -> void:
+	if not cps.is_empty():
+		cps.pop_back()
+
+func _event(e: String) -> void:
+	var p := Vector2(sim.px, sim.y)
+	match e:
+		"jump", "jump2":
+			spin = 0.0
+			Save.d.jumps += 1
+			Snd.play("jump", 1.0 if e == "jump" else 1.35)
+			_emit(p + Vector2(0, -0.45 * sim.grav), 5, part.i, Color.WHITE, 2.6)
+		"land":
+			land_t = 0.0
+			_emit(p + Vector2(0, -0.45 * sim.grav), 3, 0, Color(1, 1, 1, 0.8), 1.8)
+		"pad":
+			spin = 0.0
+			Snd.play("pad"); _emit(p, 10, 6, Color("ffd93c"), 5.0)
+		"orb", "gorb":
+			spin = 0.0
+			Save.d.jumps += 1
+			Snd.play("orb", 1.0 if e == "orb" else 0.75); _emit(p, 10, 6, Color("ffd93c") if e == "orb" else Color("3cb4ff"), 5.0)
+		"kick":
+			spin = 0.0
+			Snd.play("kick"); _emit(p, 10, 6, Color("ffd93c"), 6.0)
+			shots.append({p = scr(p), t = 0.0})
+		"die": _die()
+		"win": _win()
+	if e.begins_with("portal:"):
+		Snd.play("portal")
+		var k := e.substr(7)
+		flash_c = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "fly": Color("ff9f1c"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a")}.get(k, Color.WHITE)
+		flash = 0.35
+		_emit(p, 14, 1, flash_c, 6.0)
+
+func _die() -> void:
+	state = "dead"
+	dead_t = 0.0
+	hold = false
+	Save.d.deaths += 1
+	Snd.stop()
+	Snd.play("death", randf_range(0.92, 1.1))
+	if Save.d.vibra:
+		Input.vibrate_handheld(60)
+	shake = 1.0
+	dp = Vector2(sim.px, sim.y)
+	dv = Vector2(randf_range(-3, 2), 11)
+	_emit(dp, 26, part.i, Color.WHITE, 9.0)
+	_emit(dp, 14, 0, Color("f7b41c"), 7.0)
+	_emit(dp, 14, 0, Color("c81e33"), 7.0)
+	var pc := pct()
+	if mode == "survival":
+		var m := int(sim.px)
+		var pos := Save.add_survival(m)
+		joke_l.text = Jokes.death(sim.killer, 50, 0) + "\n%d METRI%s" % [m, "  -  RECORD!" if pos == 0 else ("  -  %d° POSTO" % (pos + 1) if pos > 0 else "")]
+	elif mode == "drill":
+		joke_l.text = "TRANQUILLO, E' ALLENAMENTO!"
+	else:
+		new_best = Save.report(info.id, pc, mode == "practice")
+		joke_l.text = Jokes.death(sim.killer, pc, attempt) + ("\nNUOVO RECORD %d%%" % pc if new_best and pc > 0 else "")
+	joke_l.scale = Vector2.ONE
+	joke_l.modulate.a = 0.0
+	create_tween().tween_property(joke_l, "modulate:a", 1.0, 0.12)
+	if attempt % 5 == 0:
+		Save.save_all()
+
+func _after_death() -> void:
+	if mode == "survival":
+		_end_panel("ELIMINATO!", "%d METRI" % int(sim.px), joke_l.text.split("\n")[0], false)
+		joke_l.text = ""
+		state = "over"
+	else:
+		restart()
+
+func _win() -> void:
+	state = "win"
+	hold = false
+	Snd.play("win")
+	flash = 0.6; flash_c = Color.WHITE
+	for q in 6:
+		_emit(Vector2(sim.px + randf_range(-6, 10), randf_range(2, 7)), 14, [1, 0, part.i][q % 3], [Color("f7b41c"), Color("c81e33"), Color.WHITE][q % 3], 7.0)
+	var unlocked := []
+	if mode in ["level", "practice"]:
+		Save.report(info.id, 100, mode == "practice")
+	unlocked = Save.new_unlocks()
+	Save.save_all()
+	pause_b.visible = false
+	set_bar(1.0); pct_l.text = "100%"
+	joke_l.text = "GOOOOL!"
+	await get_tree().create_timer(1.7).timeout
+	if state != "win":
+		return
+	joke_l.text = ""
+	var ti: String = {"drill": "BRAVO!", "practice": "PRATICA COMPLETATA!"}.get(mode, "LIVELLO COMPLETATO!")
+	var sub: String = "Tentativi: %d" % attempt
+	var extra: String = Jokes.pick(Jokes.WIN) if mode != "drill" else "Sei pronto pe' la partita vera."
+	if not unlocked.is_empty():
+		extra = "SBLOCCATO: " + ", ".join(unlocked)
+		Snd.play("unlock")
+	if mode == "level":
+		extra += "\n" + Jokes.pick(Jokes.FACTS)
+	_end_panel(ti, sub, extra, true)
+
+func _end_panel(title: String, sub: String, extra: String, won: bool) -> void:
+	_clear_overlay()
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(overlay)
+	var v := vs()
+	var x := (v.x - 440) / 2
+	var y := (v.y - 210) / 2
+	UI.panel(overlay, Rect2(x, y, 440, 210))
+	UI.label(overlay, title, Rect2(x + 10, y + 14, 420, 24), 16, "ffd257", HORIZONTAL_ALIGNMENT_CENTER, true)
+	UI.label(overlay, sub, Rect2(x + 10, y + 44, 420, 22), 18, "ffffff")
+	UI.label(overlay, extra, Rect2(x + 20, y + 70, 400, 70), 16, "fff3d0", HORIZONTAL_ALIGNMENT_CENTER, false, true)
+	UI.button(overlay, "RIGIOCA", Rect2(x + 20, y + 152, 124, 42), _replay)
+	if won and mode == "level" and idx < 7:
+		UI.button(overlay, "PROSSIMO", Rect2(x + 158, y + 152, 124, 42), func(): main.play("level", idx + 1), 10, true)
+	UI.button(overlay, "MENU", Rect2(x + 296, y + 152, 124, 42), leave)
+	overlay.scale = Vector2(0.9, 0.9); overlay.pivot_offset = v / 2
+	create_tween().tween_property(overlay, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
+
+func _clear_overlay() -> void:
+	if overlay:
+		overlay.queue_free()
+		overlay = null
+
+func _replay() -> void:
+	_clear_overlay()
+	cps.clear()
+	attempt = 0
+	restart()
+
+func leave() -> void:
+	Save.save_all()
+	Snd.stop()
+	main.menu({"level": "levels", "practice": "levels", "drill": "drills", "survival": "home"}[mode], idx + (100 if mode == "practice" else 0))
+
+func pause() -> void:
+	if state != "play":
+		return
+	state = "pause"
+	Snd.music.stream_paused = true
+	hold = false; touches.clear()
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(overlay)
+	var v := vs()
+	var r := ColorRect.new()
+	r.color = Color(0, 0, 0, 0.5)
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(r)
+	var x := (v.x - 300) / 2
+	var y := (v.y - 230) / 2
+	UI.panel(overlay, Rect2(x, y, 300, 230))
+	UI.label(overlay, "INTERVALLO", Rect2(x, y + 14, 300, 24), 16, "ffd257", HORIZONTAL_ALIGNMENT_CENTER, true)
+	UI.label(overlay, info.name, Rect2(x, y + 38, 300, 20), 16)
+	UI.button(overlay, "RIPRENDI", Rect2(x + 50, y + 64, 200, 44), resume, 12, true)
+	UI.button(overlay, "DA CAPO", Rect2(x + 50, y + 114, 200, 44), _replay)
+	UI.button(overlay, "ESCI", Rect2(x + 50, y + 164, 200, 44), leave)
+
+func resume() -> void:
+	_clear_overlay()
+	state = "play"
+	Snd.music.stream_paused = false
+
+func back() -> void:
+	match state:
+		"play": pause()
+		"pause": resume()
+		"over", "win": leave()
+
+func app_paused() -> void:
+	if state == "play":
+		pause()
+
+func _notification(w: int) -> void:
+	if w == NOTIFICATION_APPLICATION_FOCUS_OUT and sim and not bot:
+		app_paused()
+
+func _input(e: InputEvent) -> void:      # prima della GUI: minima latenza
+	_handle(e)
+
+func _handle(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed and not on_button(e.position):
+			touches[e.index] = true
+			_down()
+		elif not e.pressed:
+			touches.erase(e.index)
+			if touches.is_empty():
+				hold = false
+	elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed and not on_button(e.position):
+			_down()
+		elif not e.pressed:
+			hold = false
+	elif e is InputEventKey and e.keycode in [KEY_SPACE, KEY_UP, KEY_W] and not e.echo:
+		if e.pressed:
+			_down()
+		else:
+			hold = false
+	elif e is InputEventKey and e.pressed and not e.echo and mode == "practice":
+		if e.keycode == KEY_Z: add_cp()
+		if e.keycode == KEY_X: del_cp()
+
+func _down() -> void:
+	if state == "play":
+		hold = true
+		sim.press()
+	elif state == "dead" and dead_t > 0.25 and mode != "survival":
+		restart()
+
+# ------------------------------------------------------------ effetti
+func _emit(p: Vector2, n: int, ix: int, col: Color, sp: float) -> void:
+	if Save.d.lowfx:
+		n = n / 3 + 1
+	for q in n:
+		if parts.size() > 140:
+			return
+		var a := randf() * TAU
+		var l := randf_range(0.3, 0.85)
+		parts.append([p, Vector2(cos(a), sin(a)) * sp * randf_range(0.3, 1.0) + Vector2(0, sp * 0.3), l, l, ix, col, randf_range(0.5, 1.1)])
+
+func _fx(dt: float) -> void:
+	var k := parts.size() - 1
+	while k >= 0:
+		var p: Array = parts[k]
+		p[2] -= dt
+		if p[2] <= 0:
+			parts.remove_at(k)
+		else:
+			p[1].y -= 14 * dt
+			p[0] += p[1] * dt
+		k -= 1
+	shake = move_toward(shake, 0, dt * 3)
+	flash = move_toward(flash, 0, dt * 1.6)
+	boss_hit += dt
+	k = shots.size() - 1
+	while k >= 0:
+		shots[k].t += dt * 3.2
+		if shots[k].t >= 1:
+			shots.remove_at(k)
+			boss_hit = 0.0
+			shake = 0.6
+			Snd.play("boom" if sim.kicks >= lv.hp and shots.is_empty() else "kick", 1.0 if sim.kicks >= lv.hp else 0.7)
+			if sim.kicks >= lv.hp and boss_dead == 0.0:
+				boss_dead = 0.001
+				joke_l.text = "PALLONE SUPREMO SGONFIATO!"
+		k -= 1
+	if boss_dead > 0:
+		boss_dead += dt
+		if boss_dead > 1.8 and state == "play" and joke_l.text.begins_with("PALLONE"):
+			joke_l.text = ""
+
+# ------------------------------------------------------------ disegno
+func _vx() -> float:
+	if state == "play" and sim.beat > 0 and beat_now() > sim.beat:
+		return lv.x_at(min(beat_now(), sim.beat + Sim.DT))
+	return sim.px
+
+func ox() -> float:
+	return vs().x * 0.29
+
+func scr(p: Vector2) -> Vector2:
+	return Vector2(ox() + (p.x - _vx()) * TS, gy() - p.y * TS)
+
+func boss_pos() -> Vector2:
+	var b := beat_now()
+	var k: float = clamp((b - lv.boss_from) / 4.0, 0.0, 1.0)
+	k = 1.0 - pow(1.0 - k, 3)
+	return Vector2(vs().x + 90 - 170 * k, gy() - 130 + sin(b * PI * 0.5) * 34 - (absf(sin(b * PI)) * 8))
+
+func boss_on() -> bool:
+	return lv.boss_from >= 0 and sim.beat > lv.boss_from and boss_dead < 1.0
+
+func _ground(x0: float, x1: float, tex: Texture2D, up: bool, y: float) -> void:
+	# x0,x1 in pixel schermo; allineato al mondo
+	if x1 <= x0:
+		return
+	var off := fposmod(_vx() * TS - ox() + x0, 64.0)
+	var x := x0
+	while x < x1:
+		var w: float = min(64.0 - off, x1 - x)
+		if up:
+			world.draw_texture_rect_region(tex, Rect2(x, y, w, 128), Rect2(off, 0, w, 128))
+		else:
+			world.draw_set_transform(Vector2(0, y), 0, Vector2(1, -1))
+			world.draw_texture_rect_region(tex, Rect2(x, 0, w, 128), Rect2(off, 0, w, 128))
+			world.draw_set_transform(Vector2.ZERO)
+		x += w
+		off = 0.0
+
+func _draw_world() -> void:
+	var c := world
+	var v := vs()
+	if Save.d.shake and shake > 0:
+		c.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 7
+	else:
+		c.position = Vector2.ZERO
+	glow.position = c.position
+	var b := beat_now()
+	var pulse := exp(-4.0 * fposmod(b, 1.0))
+	var acc := Color(Art.ACC[theme])
+	var X := _vx()
+	var left := X - ox() / TS - 2.0
+	var right := left + v.x / TS + 4.0
+	var g := gy()
+	var gt := Art.t("ground%d" % theme)
+	# terreno con buche
+	var a := -20.0
+	for p in lv.pits:
+		if p.y < left:
+			continue
+		if p.x > right:
+			break
+		var s0 := scr(Vector2(p.x, 0)).x
+		var s1 := scr(Vector2(p.y, 0)).x
+		_ground(a, min(s0, v.x + 20), gt, true, g)
+		c.draw_rect(Rect2(s0, g + 6, s1 - s0, 80), Color(0.06, 0.0, 0.05, 0.92))
+		c.draw_rect(Rect2(s0, g + 34 - pulse * 4, s1 - s0, 60), Color(0.9, 0.15, 0.1, 0.35 + pulse * 0.25))
+		c.draw_rect(Rect2(s0, g, 3, 80), acc.darkened(0.4)); c.draw_rect(Rect2(s1 - 3, g, 3, 80), acc.darkened(0.4))
+		a = s1
+	_ground(max(a, -20.0), v.x + 20, gt, true, g)
+	c.draw_rect(Rect2(-20, g - 1, v.x + 40, 1 + pulse * 2), Color(acc.r, acc.g, acc.b, 0.35 * pulse))
+	for z in lv.zones:
+		if z.y < left or z.x > right:
+			continue
+		_ground(max(scr(Vector2(z.x, 0)).x, -20.0), min(scr(Vector2(z.y, 0)).x, v.x + 20), gt, false, g - z.z * TS)
+	# arrivo
+	if lv.win_beat < 1e8:
+		var gx := scr(Vector2(lv.x_at(lv.win_beat) + 5.0, 0))
+		if gx.x < v.x + 200:
+			c.draw_texture_rect(Art.t("goal"), Rect2(gx.x - 20, g - 170, 172, 172), false)
+			if state == "win":
+				var k: float = clamp((b - lv.win_beat) * 0.9, 0.0, 1.0)
+				var from := scr(Vector2(sim.px + 1, 0.5))
+				var bp := from.lerp(Vector2(gx.x + 60, g - 60), k) - Vector2(0, sin(k * PI) * 70)
+				c.draw_set_transform(bp, b * 8)
+				c.draw_texture(Art.t("ball"), Vector2(-16, -16))
+				c.draw_set_transform(Vector2.ZERO)
+	# scritta tentativo
+	if mode in ["level", "practice"] and X < 26 and state == "play":
+		var tp := scr(Vector2(7, 5.4))
+		var s := "TENTATIVO %d" % attempt
+		c.draw_string_outline(Art.title, tp, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color("1a0510"))
+		c.draw_string(Art.title, tp, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffe066"))
+		info_l.text = ""
+	# oggetti
+	var j := sim.lo
+	while j > 0 and lv.objs[j - 1].x + lv.objs[j - 1].w > left:
+		j -= 1
+	var bt := _block_style()
+	var sp := Art.t("spike%d" % theme)
+	var sw := Art.t("saw%d" % theme)
+	for q in range(j, lv.objs.size()):
+		var o := lv.objs[q]
+		if o.x > right and o.t != Sim.BALL:
+			if o.x > right + 24:
+				break
+			continue
+		var pop: float = clamp((right - 2.0 - o.x) / 2.5, 0.0, 1.0)      # entrano in scena salendo
+		pop = 1.0 - (1.0 - pop) * (1.0 - pop)
+		match o.t:
+			Sim.BLOCK:
+				var r := Rect2(scr(Vector2(o.x, o.y + o.h)), Vector2(o.w * TS, o.h * TS))
+				c.draw_style_box(bt, r)
+				c.draw_rect(Rect2(r.position.x + 2, r.position.y + 1, r.size.x - 4, 2), Color(acc.r, acc.g, acc.b, pulse * 0.8))
+			Sim.SPIKE:
+				var p := scr(Vector2(o.x, o.y))
+				var k := (1.0 + pulse * 0.07) * (0.6 + 0.4 * pop)
+				c.draw_set_transform(p, 0, Vector2(1, -k if o.inv else k))
+				c.draw_texture(sp, Vector2(-18, -32))
+				c.draw_set_transform(Vector2.ZERO)
+			Sim.SAW:
+				c.draw_set_transform(scr(Sim.obj_pos(o, b)), b * 4)
+				c.draw_texture(sw, Vector2(-24, -24))
+				c.draw_set_transform(Vector2.ZERO)
+			Sim.BALL:
+				var p := scr(Sim.obj_pos(o, b))
+				if p.x < v.x + 30 and p.x > -30 and (not boss_on() or p.x < boss_pos().x - 20):
+					c.draw_set_transform(p, -b * 5, Vector2(0.95, 0.95))
+					c.draw_texture(Art.t("ball"), Vector2(-17, -17))
+					c.draw_set_transform(Vector2.ZERO)
+			Sim.PAD:
+				var sq := 1.0 + (0.8 * exp(-(b - o.used_at) * 5) if o.used else pulse * 0.25)
+				c.draw_set_transform(scr(Vector2(o.x, o.y)), 0, Vector2(1, sq))
+				c.draw_texture(Art.t("pad"), Vector2(-18, -15))
+				c.draw_set_transform(Vector2.ZERO)
+			Sim.ORB, Sim.GORB:
+				var k := 0.85 + pulse * 0.2
+				if o.used:
+					k = max(0.0, 1.0 - (b - o.used_at) * 3)
+				var tx := Art.t("gorb" if o.t == Sim.GORB else ("goldball" if o.boss else "orb"))
+				c.draw_set_transform(scr(Vector2(o.x, o.y)), b * 1.5, Vector2(k, k) * (1.25 if o.boss else 1.0))
+				c.draw_texture(tx, -tx.get_size() / 2)
+				c.draw_set_transform(Vector2.ZERO)
+			Sim.PORTAL:
+				var tx := Art.t("portal_" + o.k)
+				var hgt := 2.6
+				c.draw_set_transform(scr(Vector2(o.x, hgt)), 0, Vector2(1 + pulse * 0.08, 1.45))
+				c.draw_texture(tx, Vector2(-24, -56))
+				c.draw_set_transform(Vector2.ZERO)
+	# checkpoint
+	for cp in cps:
+		var p := scr(Vector2(lv.x_at(cp.i * Sim.DT), cp.y))
+		if p.x > -20:
+			c.draw_set_transform(p, PI / 4, Vector2.ONE)
+			c.draw_rect(Rect2(-7, -7, 14, 14), Color("0a3a1a")); c.draw_rect(Rect2(-5, -5, 10, 10), Color("4fe07a"))
+			c.draw_set_transform(Vector2.ZERO)
+	# boss
+	if boss_on():
+		for q in lv.hp:      # energia: un pallone per ogni colpo
+			c.draw_texture_rect_region(Art.t("parts"), Rect2(v.x / 2 - lv.hp * 9 + q * 18, 68, 16, 16), Rect2(24, 0, 12, 12), Color.WHITE if q < lv.hp - sim.kicks else Color(0.3, 0.1, 0.2, 0.6))
+		var p := boss_pos()
+		var ph := 0
+		if boss_hit < 0.45 or boss_dead > 0:
+			ph = 1
+		elif fposmod(b, 2.0) < 0.6:
+			ph = 2
+		var s := 1.0 + pulse * 0.05
+		var rot := sin(b * PI * 0.5) * 0.12
+		if boss_dead > 0:
+			s = 1.0 + boss_dead * 0.35 + sin(boss_dead * 40) * 0.06
+			rot = boss_dead * 5
+			p += Vector2(-boss_dead * 60, -sin(boss_dead * PI) * 60)
+			if int(boss_dead * 60) % 5 == 0:
+				_emit(Vector2(X + (p.x - ox()) / TS, (g - p.y) / TS), 6, [1, 2, 4][randi() % 3], Color.WHITE, 9.0)
+		c.draw_set_transform(p, rot, Vector2(s, s))
+		c.draw_texture(Art.t("boss%d" % ph), Vector2(-82, -82))
+		c.draw_set_transform(Vector2.ZERO)
+	for q in shots:
+		var p: Vector2 = q.p.lerp(boss_pos(), q.t) - Vector2(0, sin(q.t * PI) * 50)
+		c.draw_set_transform(p, q.t * 14)
+		c.draw_texture(Art.t("goldball"), Vector2(-16, -16))
+		c.draw_set_transform(Vector2.ZERO)
+	_draw_player(b)
+	# particelle
+	var pt := Art.t("parts")
+	for p in parts:
+		var s := scr(p[0])
+		var k: float = p[2] / p[3]
+		var col: Color = p[5]
+		col.a *= min(1.0, k * 2)
+		var sz: float = 14.0 * p[6] * (0.5 + 0.5 * k)
+		c.draw_texture_rect_region(pt, Rect2(s - Vector2(sz, sz) / 2, Vector2(sz, sz)), Rect2(p[4] * 12, 0, 12, 12), col)
+	if flash > 0:
+		c.draw_rect(Rect2(-20, -20, v.x + 40, v.y + 40), Color(flash_c.r, flash_c.g, flash_c.b, flash * 0.6))
+
+var _bs: StyleBoxTexture
+func _block_style() -> StyleBoxTexture:
+	if _bs == null:
+		_bs = StyleBoxTexture.new()
+		_bs.texture = Art.t("block%d" % theme)
+		_bs.set_texture_margin_all(8)
+		_bs.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		_bs.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	return _bs
+
+func _draw_player(b: float) -> void:
+	var c := world
+	# scia
+	var cols: Array = trail.col
+	if not cols.is_empty() and state != "dead" and hist.size() > 1:
+		var n := cols.size()
+		var hh := 26.0 / n
+		for q in range(1, hist.size()):
+			var p0 := scr(hist[q - 1])
+			var p1 := scr(hist[q])
+			var al := float(q) / hist.size()
+			for m in n:
+				var col := Color(cols[m])
+				col.a = al * 0.6
+				var dy := (m - (n - 1) * 0.5) * hh
+				c.draw_line(p0 + Vector2(-8, dy), p1 + Vector2(-8, dy), col, hh * (0.4 + 0.6 * al))
+	var tx := Art.t("totti_" + skin.id)
+	var f := 0
+	var p := scr(Vector2(sim.px if state != "play" else _vx(), sim.y))
+	var rot := 0.0
+	var s := Vector2.ONE
+	if state == "dead":
+		f = 10 if dead_t < 0.12 else (13 if dp.y < 0.6 and absf(dv.y) < 3 else 10)
+		p = scr(dp)
+		if f == 10:
+			rot = dead_t * 13
+		if f == 13:
+			for q in 3:      # stelline che girano
+				var an := dead_t * 6 + q * TAU / 3
+				c.draw_texture_rect_region(Art.t("parts"), Rect2(p + Vector2(cos(an) * 20 - 6, -22 + sin(an) * 6), Vector2(12, 12)), Rect2(12, 0, 12, 12), Color("ffe066"))
+	elif state == "win":
+		f = 14 + int(b * 2) % 4 if b > lv.win_beat + 1 else 6
+		p.y -= absf(sin(b * PI)) * 14
+	elif sim.fly:
+		f = 8 + int(b * 4) % 2
+		rot = clamp(-sim.vy * 0.09, -0.45, 0.45)
+		c.draw_set_transform(p + Vector2(0, 10), rot)
+		c.draw_texture(Art.t("spoon"), Vector2(-38, -6))
+		p.y -= 6
+	elif sim.grounded:
+		f = int(fposmod(b * 3.0, 6.0))
+		if land_t < 0.1:
+			s = Vector2(1.15, 0.85)
+	else:
+		f = 6 if sim.vy * sim.grav > 0 else 7
+		s = Vector2(0.94, 1.08)
+		match anim.id:
+			"std": rot = clamp(-sim.vy * 0.02, -0.25, 0.25) * sim.grav
+			"flip": rot = min(spin, 1.0) * TAU * sim.grav
+			"spoon": rot = -sin(min(spin, 1.0) * PI) * 1.1 * sim.grav
+			"twist": s.x = cos(min(spin, 1.0) * TAU) * 0.96
+	if absf(s.x) < 0.08:
+		s.x = 0.08
+	s.y *= sim.grav if state in ["play", "pause"] else 1
+	c.draw_set_transform(p, rot, s)
+	c.draw_texture_rect_region(tx, Rect2(-24, -31, 48, 48), Rect2(f * 48, 0, 48, 48))
+	c.draw_set_transform(Vector2.ZERO)
+	# conto alla rovescia dopo un checkpoint
+	if state == "play" and sim.beat - b > 0.1 and not cps.is_empty():
+		var k := str(int(ceil(sim.beat - b)))
+		c.draw_string_outline(Art.title, p + Vector2(-8, -44), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color("1a0510"))
+		c.draw_string(Art.title, p + Vector2(-8, -44), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("4fe07a"))
+
+func _draw_glow() -> void:
+	if Save.d.lowfx:
+		return
+	var gl := Art.t("glow")
+	var pulse := exp(-4.0 * fposmod(beat_now(), 1.0))
+	var v := vs()
+	var X := _vx()
+	var j := sim.lo
+	while j < lv.objs.size() and lv.objs[j].x < X + v.x / TS:
+		var o := lv.objs[j]
+		j += 1
+		if o.t in [Sim.ORB, Sim.GORB, Sim.PAD, Sim.PORTAL] and not (o.used and o.t != Sim.PORTAL):
+			var col := Color("ffc93c")
+			if o.t == Sim.GORB: col = Color("3cb4ff")
+			if o.t == Sim.PORTAL: col = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a"), "fly": Color("ff9f1c")}.get(o.k, Color("8888aa"))
+			col.a = 0.35 + pulse * 0.3
+			var r := 90.0 + pulse * 22 if o.t != Sim.PORTAL else 170.0
+			var p := scr(Vector2(o.x, o.y if o.t != Sim.PORTAL else 2.6))
+			glow.draw_texture_rect(gl, Rect2(p - Vector2(r, r) / 2, Vector2(r, r)), false, col)
+	if state != "dead":
+		var p := scr(Vector2(X, sim.y))
+		var c := Color(trail.col[0]) if not trail.col.is_empty() else Color("f7b41c")
+		c.a = 0.22 + pulse * 0.15
+		glow.draw_texture_rect(gl, Rect2(p - Vector2(50, 50), Vector2(100, 100)), false, c)

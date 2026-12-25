@@ -1,0 +1,53 @@
+# Compila TOTTI DASH 2027 per iPhone su un Mac di GitHub e produce un .ipa NON firmato
+# (da firmare e installare con Sideloadly o AltStore usando il proprio Apple ID).
+name: iPhone IPA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      V: 4.4.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trova il progetto (cartella o zip caricato)
+        run: |
+          mkdir -p src
+          if [ ! -f project.godot ]; then unzip -q "$(ls *.zip | head -1)" -d src; fi
+          P=$(find . -name project.godot -not -path './.git/*' | head -1)
+          test -n "$P" || { echo "project.godot non trovato"; exit 1; }
+          echo "PRJ=$(cd "$(dirname "$P")" && pwd)" >> $GITHUB_ENV
+      - name: Scarica Godot e template iOS
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/$V-stable
+          curl -fsSL -o "$RUNNER_TEMP/g.zip" $B/Godot_v$V-stable_macos.universal.zip
+          unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP"
+          curl -fsSL -o "$RUNNER_TEMP/t.tpz" $B/Godot_v$V-stable_export_templates.tpz
+          D="$HOME/Library/Application Support/Godot/export_templates/$V.stable"
+          mkdir -p "$D"
+          unzip -qoj "$RUNNER_TEMP/t.tpz" templates/ios.zip templates/version.txt -d "$D"
+      - name: Genera il progetto Xcode
+        run: |
+          G="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+          cd "$PRJ"
+          mkdir -p build/ios
+          "$G" --headless --import . || true
+          "$G" --headless --export-release iOS build/ios/TottiDash2027.ipa || true
+          test -d build/ios/TottiDash2027.xcodeproj
+          test -s build/ios/TottiDash2027.pck
+      - name: Compila
+        run: |
+          cd "$PRJ/build/ios"
+          xcodebuild -project TottiDash2027.xcodeproj -scheme TottiDash2027 -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir Payload
+          cp -R dd/Build/Products/Release-iphoneos/TottiDash2027.app Payload/
+          test -f Payload/TottiDash2027.app/TottiDash2027.pck
+          zip -qry "$GITHUB_WORKSPACE/TottiDash2027-non-firmato.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TottiDash2027-iPhone
+          path: TottiDash2027-non-firmato.ipa

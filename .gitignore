@@ -1,0 +1,6 @@
+.godot/
+build/
+android_sign/
+__pycache__/
+*.ipa
+*.apk
