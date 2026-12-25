@@ -3,6 +3,7 @@
 name: iPhone IPA
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write      # solo per salvare il .ipa nel ramo 'ipa'

@@ -74,7 +74,8 @@ func show_page(p: String) -> void:
 func back() -> void:
 	if page == "home":
 		Save.save_all()
-		get_tree().quit()
+		if not OS.has_feature("web"):
+			get_tree().quit()
 	else:
 		Save.save_all()
 		show_page("home")

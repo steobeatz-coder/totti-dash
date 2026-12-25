@@ -14,6 +14,8 @@ var bpm := 128.0
 var pitch := 1.0
 var theme := 0
 var t := 0.0                 # orologio musicale (secondi)
+var au_last := -1.0          # ultima posizione audio letta
+var au_still := 0.0          # da quanto e' ferma (audio bloccato dal browser)
 var started := false
 var state := "play"          # play dead win pause
 var dead_t := 0.0
@@ -264,10 +266,19 @@ func _process(dt: float) -> void:
 	world.queue_redraw()
 	glow.queue_redraw()
 
+func audio_time() -> float:
+	var p := Snd.music.get_playback_position()
+	if OS.has_feature("web"):      # nel browser la posizione arriva gia' dal motore audio
+		return p - AudioServer.get_output_latency() * pitch
+	return p + (AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()) * pitch
+
 func _clock(dt: float) -> void:
 	t += dt * pitch
-	if sync and Snd.music.playing:
-		var a := Snd.music.get_playback_position() + (AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()) * pitch
+	var ap := Snd.music.get_playback_position()
+	au_still = 0.0 if ap != au_last else au_still + dt
+	au_last = ap
+	if sync and Snd.music.playing and au_still < 0.4:     # se l'audio e' bloccato il gioco va avanti da solo
+		var a := audio_time()
 		var l := _len()
 		var diff := a - t
 		if loop:

@@ -74,12 +74,14 @@ func run() -> void:
 	Game.bot = true
 	g._replay()
 	var worst := 0.0
+	var mean := 0.0
 	for q in 200:
 		await get_tree().process_frame
 		if q > 60:
-			var au := Snd.music.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+			var au: float = g.audio_time()
+			mean += (au - g.t) / 139.0
 			worst = max(worst, absf(au - g.t))
-	print("  scarto massimo orologio/musica: %.1f ms" % (worst * 1000))
+	print("  scarto massimo orologio/musica: %.1f ms, medio %.1f ms, latenza %.1f, fps %d" % [worst * 1000, mean * 1000, AudioServer.get_output_latency() * 1000, Engine.get_frames_per_second()])
 	chk("musica e gioco sincronizzati (<45 ms)", worst < 0.045)
 	if OS.get_cmdline_user_args().has("--quick"):
 		get_tree().quit(fails); return
