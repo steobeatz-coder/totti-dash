@@ -1,6 +1,6 @@
 """Impacchetta la versione browser in un solo file .html che si apre con doppio clic."""
 import gzip,base64,re,sys
-W='build/web/';h=open(W+'index.html').read();js=open(W+'index.js').read()
+W=(sys.argv[2] if len(sys.argv)>2 else 'build/web/');h=open(W+'index.html').read();js=open(W+'index.js').read()
 for x in('<link rel="manifest" href="manifest.json">','<script src="app.js"></script>'):h=h.replace(x,'')
 h=re.sub(r'<link[^>]*rel="(?:icon|apple-touch-icon)"[^>]*>','',h)
 b=lambda p:base64.b64encode(gzip.compress(open(W+p,'rb').read(),9)).decode()

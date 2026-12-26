@@ -580,6 +580,10 @@ func _win() -> void:
 		Snd.play("unlock")
 	if mode == "level":
 		extra += "\n" + Jokes.pick(Jokes.FACTS)
+	if Demo.on and mode == "level" and Demo.next(idx) < 0:
+		ti = "DEMO FINITA!"
+		sub = "Il gioco completo esce il 30 dicembre su itch.io"
+		extra = "9 livelli, il boss, er ragno, le corde, la sopravvivenza..."
 	_end_panel(ti, sub, extra, true)
 
 func _end_panel(title: String, sub: String, extra: String, won: bool) -> void:
@@ -595,7 +599,10 @@ func _end_panel(title: String, sub: String, extra: String, won: bool) -> void:
 	UI.label(overlay, sub, Rect2(x + 10, y + 44, 420, 22), 18, "ffffff")
 	UI.label(overlay, extra, Rect2(x + 20, y + 70, 400, 70), 16, "fff3d0", HORIZONTAL_ALIGNMENT_CENTER, false, true)
 	UI.button(overlay, "RIGIOCA", Rect2(x + 20, y + 152, 124, 42), _replay)
-	if won and mode == "level" and idx < 8:
+	if won and mode == "level" and Demo.on:
+		if Demo.next(idx) > 0:
+			UI.button(overlay, "PROSSIMO", Rect2(x + 158, y + 152, 124, 42), func(): main.play("level", Demo.next(idx)), 10, true)
+	elif won and mode == "level" and idx < 8:
 		UI.button(overlay, "PROSSIMO", Rect2(x + 158, y + 152, 124, 42), func(): main.play("level", idx + 1), 10, true)
 	UI.button(overlay, "MENU", Rect2(x + 296, y + 152, 124, 42), leave)
 	overlay.scale = Vector2(0.9, 0.9); overlay.pivot_offset = v / 2

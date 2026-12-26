@@ -10,6 +10,8 @@ const DEF := {
 	music = 0.8, sfx = 0.9, offset = 0, shake = true, lowfx = false, vibra = true}
 
 func _ready() -> void:
+	if Demo.on:
+		path = "user://totti_dash_demo.cfg"
 	load_all()
 
 func load_all() -> void:

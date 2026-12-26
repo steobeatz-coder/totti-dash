@@ -104,11 +104,30 @@ func show_page(p: String) -> void:
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
 
 func open(p: String) -> void:
+	if Demo.on and p in ["surv", "codes"]:
+		_locked()
+		return
 	match p:
 		"levels": practice = false; show_page("levels")
 		"practice": practice = true; show_page("levels")
 		"surv": main.play("survival", 0)
 		_: show_page(p)
+
+func _locked() -> void:
+	Snd.play("fail")
+	toast(Demo.MSG)
+
+func _start_level(i: int) -> void:
+	if Demo.level_ok(i):
+		main.play("practice" if practice else "level", i)
+	else:
+		_locked()
+
+func _start_drill(i: int) -> void:
+	if Demo.on and i >= Demo.DRILLS:
+		_locked()
+	else:
+		main.play("drill", i)
 
 func back() -> void:
 	Save.save_all()
@@ -176,6 +195,9 @@ func _home() -> void:
 	logo.position = Vector2(v.x / 2, 14 + ls.y * s / 2) - ls / 2
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(logo)
+	if Demo.on:
+		var dm := UI.label(root, "DEMO", Rect2(v.x / 2 + 150, 84, 100, 24), 16, "7dffa0", HORIZONTAL_ALIGNMENT_CENTER, true)
+		dm.rotation = -0.16
 	hero_p = Vector2(v.x / 2 - 118, v.y - 104)
 	hero_s = 1.05
 	var hb := Button.new()       # easter egg: tocca er Capitano
@@ -204,6 +226,8 @@ func _home() -> void:
 		r.draw_texture_rect_region(Art.t("icons"), Rect2(-24, -42 + up, 48, 48), Rect2(CARDS[i][2] * 48, 0, 48, 48))
 		_txt(r, CARDS[i][0], 24, 126, 8, Color("ffe066") if near > 0.5 else Color("fff3d0"))
 		_txt(r, CARDS[i][3], 40, 126, 16, Color("d8b8a0"), false)
+		if Demo.on and CARDS[i][1] in ["surv", "codes"]:
+			_lock(r, Vector2(44, -34), 0.6)
 		_shade(r, 126, 98, near))
 	rol.changed.connect(func(i): home_i = i)
 	rol.chosen.connect(func(i):
@@ -213,6 +237,12 @@ func _home() -> void:
 
 func next_level() -> int:
 	var l: int = clampi(int(Save.d.last), 0, 8)
+	if Demo.on:
+		if not l in Demo.LEVELS:
+			l = 0
+		if Save.d.done.has(Game.data.levels[l].id) and Demo.next(l) > 0:
+			l = Demo.next(l)
+		return l
 	if Save.d.done.has(Game.data.levels[l].id) and l < 8:
 		return l + 1
 	return l
@@ -274,12 +304,17 @@ func _levels() -> void:
 			_txt(r, "%s %d%%" % [["NORMALE", "PRATICA"][q], p], 72 + q * 17, 250, 15, Color.WHITE, false)
 		if Save.d.done.has(l.id):
 			r.draw_texture_rect_region(Art.t("icons"), Rect2(96, -96, 40, 40), Rect2(5 * 48, 0, 48, 48))
+		if not Demo.level_ok(i):
+			r.draw_rect(Rect2(-143, -99, 286, 198), Color(0.06, 0, 0.06, 0.72))
+			_lock(r, Vector2(0, -34), 1.4)
+			_txt(r, "DAL 30 DICEMBRE", 34, 280, 14, Color("ffe066"))
+			_txt(r, "nel gioco completo", 56, 280, 16, Color.WHITE, false)
 		_shade(r, 290, 202, near))
 	rol.changed.connect(func(i):
 		sel = i
 		bdrop.set_theme(str(int(Game.data.levels[i].theme))))
-	rol.chosen.connect(func(i): sel = i; main.play("practice" if practice else "level", sel))
-	UI.button(root, "GIOCA", Rect2(v.x / 2 - 150, 280, 190, 52), func(): main.play("practice" if practice else "level", sel), 16, true)
+	rol.chosen.connect(func(i): sel = i; _start_level(sel))
+	UI.button(root, "GIOCA", Rect2(v.x / 2 - 150, 280, 190, 52), func(): _start_level(sel), 16, true)
 	UI.button(root, "NORMALE" if practice else "PRATICA", Rect2(v.x / 2 + 50, 280, 110, 52), func(): practice = not practice; show_page("levels"), 9)
 
 # ------------------------------------------------------------ ALLENAMENTO
@@ -296,11 +331,14 @@ func _drills() -> void:
 		_txt(r, str(i + 1), -52, 160, 8, Color("f7b41c"))
 		_txt(r, Game.data.drills[i].name, 42, 184, 11, Color("ffe066"))
 		_txt(r, "Tocca per provare", 62, 184, 16, Color("d8b8a0"), false)
+		if Demo.on and i >= Demo.DRILLS:
+			r.draw_rect(Rect2(-92, -78, 184, 156), Color(0.06, 0, 0.06, 0.6))
+			_lock(r, Vector2(0, -26), 1.2)
 		_shade(r, 188, 160, near))
-	rol.chosen.connect(func(i): main.play("drill", i))
+	rol.chosen.connect(func(i): _start_drill(i))
 	live.t = UI.label(root, Game.data.drills[rol.cur].text, Rect2(20, 262, v.x - 40, 24), 16)
 	rol.changed.connect(func(i): live.t.text = Game.data.drills[i].text)
-	UI.button(root, "PROVA", Rect2(v.x / 2 - 90, 292, 180, 46), func(): main.play("drill", rol.cur), 14, true)
+	UI.button(root, "PROVA", Rect2(v.x / 2 - 90, 292, 180, 46), func(): _start_drill(rol.cur), 14, true)
 
 # ------------------------------------------------------------ SPOGLIATOIO
 func _looks() -> void:
