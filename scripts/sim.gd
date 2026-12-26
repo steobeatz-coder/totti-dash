@@ -40,7 +40,8 @@ var fly := false
 var ball := false       # palla: tocco = inverti gravita'
 var spider := false     # ragno: tocco = teletrasporto sull'altra superficie
 var rope: Obj = null    # corda a cui si e' appesi
-var rope_l := 0.0
+var rope_l := 0.0        # altezza e x della presa
+var rope_x := 0.0
 var jump_from := 0.0    # per il disegno del filo
 var jump_beat := -9.0
 var dbl := false        # raddoppio
@@ -100,7 +101,7 @@ static func obj_pos(o: Obj, b: float) -> Vector2:
 
 ## Punta della corda: oscilla a tempo, a sinistra sul battito in cui va presa.
 static func rope_end(o: Obj, b: float) -> Vector2:
-	var dx := -o.a * cos(PI * (b - o.bm))
+	var dx := -o.a * cos(PI * maxf(0.0, b - o.bm))      # aspetta ferma, poi dondola
 	var l2 := o.a * o.a + (o.y - o.h) * (o.y - o.h)
 	return Vector2(o.x + dx, o.y - sqrt(l2 - dx * dx))
 
@@ -128,9 +129,10 @@ func step(hold: bool) -> void:
 	var g := DT_G if dbl else (ROLL_G if ball else JUMP_G)
 	if rope != null:
 		var dx := px - rope.x
-		y = rope.y - sqrt(max(0.1, rope_l * rope_l - dx * dx))
+		var k := clampf((px - rope_x) / max(0.5, rope.x + rope.a - rope_x), 0.0, 1.0)
+		y = lerpf(rope_l, rope.h, k) - sin(PI * k) * 1.35      # dondolo profondo
 		vy = 0.0
-		if dx > rope.a + 1.1:      # troppo tardi: la corda finisce
+		if dx > rope.a + 1.5:      # troppo tardi: la corda finisce
 			rope = null; since = 99; air = false
 	elif fly:
 		var a := FLY_A if hold else -FLY_A
@@ -224,7 +226,7 @@ func step(hold: bool) -> void:
 			ROPE:
 				if not o.used and rope == null and not grounded:
 					var e := rope_end(o, beat)
-					if absf(e.x - px) < 1.7 and absf(e.y - y) < 1.7:
+					if absf(e.x - px) < 1.15 and absf(e.y - y) < 2.4:
 						grab = o
 			PORTAL:
 				if not o.used and o.x <= px:
@@ -241,13 +243,15 @@ func step(hold: bool) -> void:
 	else:
 		since += 1
 	if rope != null:
-		if buf > 0:
+		if buf > 0 and beat - rope.used_at < 0.3:
+			buf = 0                 # tocco dato mentre la si prendeva: ignorato
+		elif buf > 0:
 			rope = null; buf = 0; since = 99; grounded = false; air = true
 			vy = JUMP_V
 			events.append("jump")
-	elif buf > 0 and grab != null:
+	elif grab != null:              # la corda si prende da sola
 		rope = grab; grab.used = true; grab.used_at = beat; buf = 0
-		rope_l = Vector2(px - grab.x, y - grab.y).length()
+		rope_l = y; rope_x = px
 		vy = 0.0
 		events.append("grab")
 	elif ball or spider:

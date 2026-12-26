@@ -739,14 +739,16 @@ func _draw_world() -> void:
 				var p1 := scr(tip)
 				c.draw_line(p0, p1, Color("3a1c0a"), 8)
 				c.draw_line(p0, p1, Color("c98f4a"), 5)
-				var n := int(p0.distance_to(p1) / 9.0)
+				var n := int(p0.distance_to(p1) / 14.0)
 				for m in n:
 					var u := p0.lerp(p1, float(m) / n)
 					c.draw_line(u + Vector2(-2, -2), u + Vector2(2, 2), Color("7a4a1a"), 1.5)
 				c.draw_texture(Art.t("ropeend"), p1 + Vector2(-10, -8))
 				if not o.used:      # cerchio: tocca quando ci sei dentro
-					var near: float = clamp(1.0 - absf(b - o.bm) * 0.8, 0.0, 1.0)
-					c.draw_arc(p1, 26 - 8 * near, 0, TAU, 20, Color(1, 0.9, 0.3, 0.25 + 0.7 * near), 2.5)
+					c.draw_arc(p1, 20 + pulse * 5, 0, TAU, 20, Color(1, 0.9, 0.3, 0.5), 2.5)
+				elif on:             # il cerchio si stringe: tocca quando diventa verde
+					var near: float = clamp((X - sim.rope_x) / (o.x + o.a - sim.rope_x), 0.0, 1.2)
+					c.draw_arc(scr(Vector2(X, sim.y)), 58 - 32 * minf(near, 1.0), 0, TAU, 24, Color("7dffa0") if near > 0.75 else Color(1, 0.9, 0.3, 0.7), 3.5)
 			Sim.PORTAL:
 				var tx := Art.t("portal_" + o.k)
 				var hgt := 2.6

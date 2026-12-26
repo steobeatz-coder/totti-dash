@@ -141,15 +141,21 @@ func add(t: String) -> void:
 		adv(8); return
 	if t.begins_with("CO"):      # corde sopra un buco gigante: n corde
 		var n := int(t.substr(2))
+		var old := v
+		v = minf(v * 1.25, 7.0)      # sulle corde si accelera
+		speeds.append(Vector3(cb, cx, v))
 		var len_b: float = 4.0 * ceil((2.0 * n + 1.3) / 4.0)
 		tap([0]); pit(0.2, 2.0 * n + 0.45)
 		for q in n:
-			tap([0.5 + 2 * q, 1.5 + 2 * q])
+			tap([1.5 + 2 * q])
 			var o := _o(Sim.ROPE, 1.0 + 2 * q, 8.6)
 			o.a = v * 0.5; o.h = 2.7; o.bm = cb + 0.5 + 2 * q
 		if len_b - (2.0 * n + 0.7) > 1.2:
 			tap([len_b - 1.0]); spikes(len_b - 0.5, 1)
-		adv(len_b); return
+		adv(len_b)
+		v = old
+		speeds.append(Vector3(cb, cx, v))
+		return
 	if t.begins_with("P:") or t.begins_with("S:"):      # palla (1 segno = 1 battito) e ragno (1 segno = mezzo)
 		var sp := t[0] == "S"
 		var s := t.substr(2)

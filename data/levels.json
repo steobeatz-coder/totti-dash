@@ -37,7 +37,7 @@
 {"name":"RADDOPPIO","text":"PORTALE ROSA: SALTI CORTI, RITMO DOPPIO","bars":["....",">5","8:.1...1..","8:.1.1.1..","8:.1.11.1.","8:.11.11..","...."]},
 {"name":"DOPPIO SALTO","text":"PORTALE VERDE: TOCCA ANCORA IN ARIA","bars":["....","DJ","DJ","1.1.","DJ","DJ","...."]},
 {"name":"PALLA E RAGNO","text":"PALLA: INVERTI LA GRAVITÀ. RAGNO: SCATTI SULL'ALTRO LATO","bars":["....","P:.1.1.1..","1...","P:.1.11.1..1.1....","S:..1...1...1.....","1...","S:..1.1.1.1.1.....","...."]},
-{"name":"CORDE","text":"IN ARIA TOCCA PER AGGRAPPARTI, RITOCCA PER SALTARE","bars":["....","CO1","CO1","CO3","1...","CO5","...."]},
+{"name":"CORDE","text":"LA CORDA SI PRENDE DA SOLA. CERCHIO VERDE: TOCCA!","bars":["....","CO1","CO1","CO3","1...","CO5","...."]},
 {"name":"VELOCITÀ","text":"PORTALI ARANCIO: SI CORRE!","bars":["....",">5","2.2.","PL","3.3.",">6","2.2.","PL","3.3.","<4","1.1.","...."]}
 ],
 "survival":[
