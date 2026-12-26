@@ -41,16 +41,51 @@ func _ready() -> void:
 func run() -> void:
 	await wait(1.0)
 	await shot("home")
-	for e in [["LEVELS", "levels"], ["PRACTICE", "levels"], ["SETTINGS", "settings"], ["CREDITS", "credits"], ["ALLENAMENTO", "drills"], ["SPOGLIATOIO", "looks"], ["CLASSIFICA", "scores"]]:
-		await press(e[0])
-		chk("menu " + e[0], m.screen.page == e[1])
-		await shot("page_" + e[0])
-		m.screen.back(); await wait(0.1)
-		chk("indietro da " + e[0], m.screen.page == "home")
-		if m.screen.page != "home": m.screen.show_page("home")
-		await wait(0.1)
+	for q in Menu.CARDS.size():
+		var id: String = Menu.CARDS[q][1]
+		if id == "surv": continue
+		m.screen.rol.go(q); await wait(0.45)
+		var r: Roller = m.screen.rol
+		await tap(r.global_position + r.size / 2); await wait(0.3)
+		chk("menu " + id, m.screen.page == ("levels" if id == "practice" else id))
+		await shot("page_" + id)
+		m.screen.back(); await wait(0.25)
+		chk("indietro da " + id, m.screen.page == "home")
+	# trascinamento
+	var r2: Roller = m.screen.rol
+	r2.go(0); await wait(0.4)
+	for st in 8:
+		var e: InputEventMouse = InputEventMouseMotion.new() if st > 0 and st < 7 else InputEventMouseButton.new()
+		e.position = get_viewport().get_screen_transform() * (r2.global_position + Vector2(r2.size.x / 2 + 60 - st * 30, 50))
+		if e is InputEventMouseMotion: e.set("relative", Vector2(-30, 0) * get_viewport().get_screen_transform().get_scale()); e.button_mask = 1
+		else: e.set("button_index", 1); e.set("pressed", st == 0)
+		Input.parse_input_event(e); await wait(0.03)
+	await wait(0.5)
+	chk("rullino trascinabile (scheda %d)" % r2.cur, r2.cur > 0)
+	# codici
+	m.screen.show_page("codes"); await wait(0.3)
+	m.screen.typed = "12345"; m.screen._try_code()
+	chk("codice sbagliato rifiutato", not Save.d.dlc)
+	m.screen.show_page("looks"); await wait(0.3)
+	chk("skin segreta nascosta senza codice", Looks.list("skin").size() == Looks.ALL.skin.size() and find_btn(m.screen, "CREA") == null)
+	var code := OS.get_environment("TOTTI_CODE")      # mai scritto nel progetto
+	if code != "":
+		m.screen.show_page("codes"); await wait(0.3)
+		for ch in code: await press(ch)
+		await press("OK")
+		chk("codice giusto accettato", Save.d.dlc)
+		await shot("code_ok")
+		await press("VAI"); await wait(0.6); await shot("looks_secret")
+		await press("CREA"); await wait(0.3)
+		m.screen.work = {shirt = 14, trim = 6, shorts = 20, socks = 10, hair = 5, skin = 23, acc = 4}
+		m.screen.show_page("maker"); await wait(0.6); await shot("maker")
+		await press("SALVA"); await wait(0.6); await shot("looks_custom")
+		chk("skin creata e indossata", Looks.cur("skin").id == "custom0")
+		Save.save_all(); Save.load_all()
+		chk("skin creata salvata su disco", Save.d.custom.size() == 1 and int(Save.d.custom[0].shirt) == 14 and Save.d.dlc)
+	m.screen.show_page("home"); await wait(0.3)
 	for q in 10:
-		await tap(m.screen.hero_p - Vector2(0, 80), 0.03)
+		await tap(m.screen.hero_p - Vector2(0, 60), 0.03)
 	chk("easter egg skin marziano", Save.d.secret)
 	# tocco reale: salto, morte, riavvio
 	await press("PLAY")
@@ -151,7 +186,7 @@ func run() -> void:
 	chk("salvataggi: livelli, record, skin", Save.d.done.size() == 9 and Save.survival_best() >= 2500 and Save.d.skin == 3 and Save.ok(["lvl", "l3"]))
 	m.busy = false; m.menu("looks"); await wait(1.0); await shot("looks2")
 	for c in ["trail", "part", "anim"]:
-		m.screen.cat = c; m.screen.look = 1; m.screen.show_page("looks"); await wait(0.1); await shot("looks_" + c)
+		m.screen.cat = c; m.screen.show_page("looks"); await wait(0.1); await shot("looks_" + c)
 	m.screen.show_page("scores"); await wait(0.1); await shot("scores2")
 	get_window().size = Vector2i(1560, 720); await wait(0.3); m.screen.show_page("home"); await wait(0.3); await shot("wide_home")
 	get_window().size = Vector2i(1024, 768); await wait(0.3); await shot("tablet_home")

@@ -2,6 +2,8 @@ class_name Art
 extends RefCounted
 static var c := {}
 static func t(n: String) -> Texture2D:
+	if not c.has(n) and n.contains("_custom"):
+		c[n] = Painter.paint(Save.d.custom[int(n.right(1))], n.begins_with("big"))
 	if not c.has(n):
 		c[n] = load("res://assets/sprites/%s.png" % n)
 	return c[n]

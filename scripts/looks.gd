@@ -40,7 +40,16 @@ const ALL := {
 	],
 }
 
+## Skin aggiunte dal codice: quella segreta e le tre create dal giocatore.
+static func list(cat: String) -> Array:
+	var l: Array = ALL[cat].duplicate()
+	if cat == "skin" and Save.d.dlc:
+		l.append({id = "skater", n = "ER PISCHELLO", c = ["free"], u = ""})
+		for q in Save.d.custom.size():
+			l.append({id = "custom%d" % q, n = "SKIN MIA %d" % (q + 1), c = ["free"], u = ""})
+	return l
+
 static func cur(cat: String) -> Dictionary:
-	var l: Array = ALL[cat]
+	var l: Array = list(cat)
 	var e: Dictionary = l[clampi(int(Save.d[cat]), 0, l.size() - 1)]
 	return e if Save.ok(e.c) else l[0]

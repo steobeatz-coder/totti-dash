@@ -5,7 +5,7 @@ var path := "user://totti_dash.cfg"
 var d := {}
 
 const DEF := {
-	best = {}, practice = {}, done = {}, attempts = {}, jumps = 0, deaths = 0, survival = [], secret = false, last = 0, seen = [],
+	best = {}, practice = {}, done = {}, attempts = {}, jumps = 0, deaths = 0, survival = [], secret = false, dlc = false, custom = [], last = 0, seen = [],
 	skin = 0, trail = 0, part = 0, anim = 0,
 	music = 0.8, sfx = 0.9, offset = 0, shake = true, lowfx = false, vibra = true}
 
