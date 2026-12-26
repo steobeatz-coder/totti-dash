@@ -27,6 +27,8 @@ class Obj:
 	var inv := false
 	var boss := false
 	var used := false
+	var gone := false       # distrutto da un pallone (non colpisce piu')
+	var seen_gone := false  # l'esplosione si e' gia' vista
 	var used_at := -99.0
 
 var lv: LevelData
@@ -104,6 +106,31 @@ static func rope_end(o: Obj, b: float) -> Vector2:
 	var dx := -o.a * cos(PI * maxf(0.0, b - o.bm))      # aspetta ferma, poi dondola
 	var l2 := o.a * o.a + (o.y - o.h) * (o.y - o.h)
 	return Vector2(o.x + dx, o.y - sqrt(l2 - dx * dx))
+
+## Distrugge i prossimi n ostacoli. Spine attaccate e varchi del volo contano uno.
+func smash(n: int) -> Array:
+	var groups := []
+	var last: Obj = null
+	for q in range(lo, lv.objs.size()):
+		var o := lv.objs[q]
+		if o.gone or not o.t in [SPIKE, BLOCK, SAW, BALL] or o.x + o.w < px + 0.8:
+			continue
+		var same := last != null and ((o.t == SPIKE and last.t == SPIKE and o.inv == last.inv and o.x - last.x < 1.1) or (o.t == BLOCK and last.t == BLOCK and absf(o.x - last.x) < 0.05))
+		if not same:
+			if groups.size() >= n:
+				break
+			groups.append([])
+		groups[-1].append(o)
+		o.gone = true
+		last = o
+	for g in groups:             # cio' che poggia su un blocco distrutto cade con lui
+		for b in g.duplicate():
+			if b.t == BLOCK:
+				for o in lv.objs:
+					if not o.gone and o.t == SPIKE and o.y > 0.1 and o.x > b.x - 0.5 and o.x < b.x + b.w + 0.5 and (absf(o.y - b.y - b.h) < 0.1 or absf(o.y - b.y) < 0.1):
+						o.gone = true
+						g.append(o)
+	return groups
 
 func die(why: String) -> void:
 	if not dead:
@@ -183,6 +210,8 @@ func step(hold: bool) -> void:
 		j += 1
 		if o.x > lim:
 			break
+		if o.gone:
+			continue
 		match o.t:
 			BLOCK:
 				if px + 0.4 > o.x and px - 0.4 < o.x + o.w:

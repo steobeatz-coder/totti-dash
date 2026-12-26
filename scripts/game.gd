@@ -61,6 +61,14 @@ var chunk_last := ""
 var music := "l1"
 var loop := false
 var tut_ok := 0
+var fails := 0               # morti di fila: ogni 3 un pallone, a 10 quello di fuoco
+var balls := 0
+var supers := 0
+var pw_btns: Array = []
+var kicks: Array = []        # palloni in volo
+var charge := 0.0
+var charge_done := false
+const CHARGE_T := 2.6
 
 static func load_data() -> Dictionary:
 	if data.is_empty():
@@ -100,6 +108,13 @@ func _ready() -> void:
 	hud.add_child(hudc)
 	_make_hud()
 	get_viewport().size_changed.connect(_layout)
+	if mode in ["level", "practice"]:
+		for q in 2:
+			var b := UI.button(hudc, "x1", Rect2(0, 0, 92, 46), func(): pass, 10, q == 1)
+			b.icon = Art.t("fireball" if q == 1 else "ball")
+			b.button_down.connect(use_super if q == 1 else use_ball)
+			pw_btns.append(b)
+		_pw_show()
 	_layout()
 	restart(true)
 
@@ -141,13 +156,15 @@ func _layout() -> void:
 	pause_b.position = Vector2(v.x - 64 - UI.inset(v.x), 6)
 	for q in cp_btns.size():
 		cp_btns[q].position = Vector2(v.x / 2 - 74 + q * 78, v.y - 46)
+	for q in pw_btns.size():
+		pw_btns[q].position = Vector2(22 + UI.inset(v.x) + q * 100, v.y - 52)
 	bdrop.ground_y = gy()
 
 func set_bar(f: float) -> void:
 	bar_fill.size = Vector2(vs().x * 0.42 * clamp(f, 0.0, 1.0), 6)
 
 func on_button(p: Vector2) -> bool:
-	for b: Button in [pause_b] + cp_btns:
+	for b: Button in [pause_b] + cp_btns + pw_btns:
 		if b.visible and b.get_global_rect().grow(4).has_point(p):
 			return true
 	return false
@@ -176,7 +193,9 @@ func restart(first := false) -> void:
 		lv = LevelData.from_bars(info.bars)
 	sim = Sim.new(lv)
 	for o in lv.objs:
-		o.used = false; o.used_at = -99.0
+		o.used = false; o.used_at = -99.0; o.gone = false; o.seen_gone = false
+	kicks.clear(); charge = 0.0
+	get_viewport().canvas_transform = Transform2D.IDENTITY
 	var b0 := 0.0
 	if not cps.is_empty():
 		sim.restore(cps[-1])
@@ -235,6 +254,8 @@ func _process(dt: float) -> void:
 	dt = min(dt, 0.1)
 	if state == "pause":
 		return
+	if state == "charge":
+		_charge(dt)
 	if state in ["play", "win"]:
 		_clock(dt)
 	if state == "play":
@@ -320,6 +341,126 @@ func _tick(dt: float) -> void:
 	else:
 		boss_l.text = ""
 
+# ------------------------------------------------------------ palloni
+func _pw_show() -> void:
+	if pw_btns.is_empty():
+		return
+	pw_btns[0].visible = balls > 0
+	pw_btns[0].text = "x%d" % balls
+	pw_btns[1].visible = supers > 0
+	pw_btns[1].text = "x%d" % supers
+
+func _count_death() -> String:
+	if pw_btns.is_empty():
+		return ""
+	fails += 1
+	if fails >= 10:
+		fails = 0
+		supers += 1
+		_pw_show()
+		Snd.play("unlock")
+		return "SBLOCCATO: PALLONE DE FOCO! (-15 OSTACOLI)"
+	if fails % 3 == 0:
+		balls += 1
+		_pw_show()
+		Snd.play("unlock", 1.3)
+		return "SBLOCCATO: PALLONE! (-3 OSTACOLI)"
+	return ""
+
+func use_ball() -> void:
+	if state != "play" or balls <= 0 or sim.beat < 0.5:
+		return
+	balls -= 1
+	_pw_show()
+	_shoot(3, false)
+	Snd.play("kick", 1.1)
+	shake = 0.4
+
+func use_super() -> void:
+	if state != "play" or supers <= 0 or sim.beat < 0.5:
+		return
+	supers -= 1
+	_pw_show()
+	state = "charge"; charge = 0.0; charge_done = false
+	hold = false
+	Snd.music.stream_paused = true
+	Snd.play("whistle", 0.8)
+
+func _shoot(n: int, fire: bool) -> void:
+	var pts := [Vector2(sim.px + 0.6, sim.y)]
+	var gr := sim.smash(n)
+	for g in gr:
+		var o: Sim.Obj = g[0]
+		var y := o.y + (0.4 if not o.inv else -0.4)
+		if o.t == Sim.BLOCK:
+			y = clampf(sim.y, o.y + 0.4, o.y + maxf(0.4, o.h - 0.4))
+		elif o.t == Sim.SAW:
+			y = Sim.obj_pos(o, sim.beat).y
+		pts.append(Vector2(maxf(o.x + o.w * 0.5, pts[-1].x + 0.2), y))
+	pts.append(pts[-1] + Vector2(24, 7))
+	kicks.append({pts = pts, gr = gr, i = 0, p = pts[0], fire = fire})
+
+func _charge(dt: float) -> void:
+	charge += dt
+	var k: float = clampf(charge / 0.35, 0, 1)
+	if charge > 1.72:          # subito dopo il calcio si allarga per vedere il pallone
+		k = clampf(1.0 - (charge - 1.72) / 0.22, 0, 1)
+	k = k * k * (3 - 2 * k)
+	var z := 1.0 + 1.5 * k
+	var c := scr(Vector2(sim.px, sim.y))
+	var mid := vs() / 2 + Vector2(-20, 24)
+	var o := (c.lerp(mid, k)) - c * z
+	o.x = clampf(o.x, vs().x * (1 - z), 0); o.y = clampf(o.y, vs().y * (1 - z), 0)
+	get_viewport().canvas_transform = Transform2D(0, Vector2(z, z), 0, o)
+	var foot := Vector2(sim.px + 0.75, sim.y - 0.25 * sim.grav)
+	if charge < 1.65:
+		shake = 0.12 + charge * 0.3
+		if randf() < 0.4 + charge * 0.4:
+			var a := randf() * TAU
+			parts.append([foot + Vector2(cos(a), sin(a)) * 1.6, -Vector2(cos(a), sin(a)) * 4.0 + Vector2(0, 1.5), 0.35, 0.35, 6, [Color("ff5a2a"), Color("ffc93c")][randi() % 2], 0.6])
+		if int(charge * 6) != int((charge - dt) * 6):
+			Snd.play("pad", 0.5 + charge * 0.6)
+	elif not charge_done:
+		charge_done = true
+		flash = 0.9; flash_c = Color("ffb03c")
+		shake = 1.6
+		Snd.play("boom"); Snd.play("kick", 0.8)
+		if Save.d.vibra:
+			Input.vibrate_handheld(120)
+		_shoot(15, true)
+		_emit(foot, 30, 6, Color("ff7a2a"), 9.0)
+	if charge >= CHARGE_T:
+		get_viewport().canvas_transform = Transform2D.IDENTITY
+		state = "play"
+		Snd.music.stream_paused = false
+		au_still = 0.0
+
+func _fly_kicks(dt: float) -> void:
+	for q in range(kicks.size() - 1, -1, -1):
+		var b: Dictionary = kicks[q]
+		var left := dt * (38.0 if b.fire else 46.0)
+		while left > 0 and b.i < b.pts.size() - 1:
+			var to: Vector2 = b.pts[b.i + 1]
+			var d: float = b.p.distance_to(to)
+			if d > left:
+				b.p = b.p.move_toward(to, left)
+				break
+			left -= d
+			b.p = to
+			if b.i < b.gr.size():
+				for o in b.gr[b.i]:
+					o.seen_gone = true
+				_emit(to, 16 if b.fire else 12, 6, Color("ff7a2a") if b.fire else Color("ffe066"), 8.0)
+				_emit(to, 8, 0, Color(Art.ACC[theme]), 7.0)
+				shake = maxf(shake, 0.7 if b.fire else 0.45)
+				Snd.play("boom" if b.fire else "kick", randf_range(1.1, 1.5))
+			b.i += 1
+		if b.i >= b.pts.size() - 1:
+			kicks.remove_at(q)
+
+func _exit_tree() -> void:
+	get_viewport().canvas_transform = Transform2D.IDENTITY
+
 func add_cp() -> void:
 	if state == "play" and not sim.dead:
 		cps.append(sim.snapshot())
@@ -395,6 +536,9 @@ func _die() -> void:
 	else:
 		new_best = Save.report(info.id, pc, mode == "practice")
 		joke_l.text = Jokes.death(sim.killer, pc, attempt) + ("\nNUOVO RECORD %d%%" % pc if new_best and pc > 0 else "")
+		var got := _count_death()
+		if got != "":
+			joke_l.text = got + "\n" + joke_l.text.split("\n")[0]
 	joke_l.scale = Vector2.ONE
 	joke_l.modulate.a = 0.0
 	create_tween().tween_property(joke_l, "modulate:a", 1.0, 0.12)
@@ -537,9 +681,12 @@ func _handle(e: InputEvent) -> void:
 			_down()
 		else:
 			hold = false
-	elif e is InputEventKey and e.pressed and not e.echo and mode == "practice":
+	if e is InputEventKey and e.pressed and not e.echo and mode == "practice":
 		if e.keycode == KEY_Z: add_cp()
 		if e.keycode == KEY_X: del_cp()
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_F: use_ball()
+		if e.keycode == KEY_G: use_super()
 
 func _down() -> void:
 	if state == "play":
@@ -560,6 +707,7 @@ func _emit(p: Vector2, n: int, ix: int, col: Color, sp: float) -> void:
 		parts.append([p, Vector2(cos(a), sin(a)) * sp * randf_range(0.3, 1.0) + Vector2(0, sp * 0.3), l, l, ix, col, randf_range(0.5, 1.1)])
 
 func _fx(dt: float) -> void:
+	_fly_kicks(dt)
 	var k := parts.size() - 1
 	while k >= 0:
 		var p: Array = parts[k]
@@ -696,6 +844,8 @@ func _draw_world() -> void:
 			if o.x > right + 24:
 				break
 			continue
+		if o.seen_gone:
+			continue
 		var pop: float = clamp((right - 2.0 - o.x) / 2.5, 0.0, 1.0)      # entrano in scena salendo
 		pop = 1.0 - (1.0 - pop) * (1.0 - pop)
 		match o.t:
@@ -789,6 +939,15 @@ func _draw_world() -> void:
 		c.draw_texture(Art.t("goldball"), Vector2(-16, -16))
 		c.draw_set_transform(Vector2.ZERO)
 	_draw_player(b)
+	for k in kicks:              # pallone lanciato (di fuoco se super)
+		var p := scr(k.p)
+		if k.fire:
+			_flames(p, 1.25, 1.0)
+		else:
+			c.draw_line(p, p - Vector2(60, 0), Color(1, 1, 1, 0.5), 12)
+		c.draw_set_transform(p, dead_t + b * 20, Vector2(1.25, 1.25) if k.fire else Vector2.ONE)
+		c.draw_texture(Art.t("fireball" if k.fire else "goldball"), Vector2(-16, -16))
+		c.draw_set_transform(Vector2.ZERO)
 	# particelle
 	var pt := Art.t("parts")
 	for p in parts:
@@ -811,8 +970,44 @@ func _block_style() -> StyleBoxTexture:
 		_bs.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	return _bs
 
+func _flames(p: Vector2, k: float, back: float) -> void:
+	var tm := Time.get_ticks_msec() / 1000.0
+	for m in [[15.0, Color("c81e1e")], [11.0, Color("ff7a1c")], [7.0, Color("ffd93c")], [3.5, Color("fff6d0")]]:
+		for q in 7:
+			var w := sin(tm * 26 + q * 2.1) * 3.0
+			var off := Vector2(-q * 9.0 * back, w - q * (1.0 - back) * 7.0) * k
+			world.draw_circle(p + off, m[0] * k * (1.0 - q / 8.5), m[1])
+
+## Totti carica il tiro: disegno in grande dettaglio, la scena e' ingrandita.
+func _draw_charge() -> void:
+	var c := world
+	var v := vs()
+	var p := scr(Vector2(sim.px, sim.y))
+	c.draw_rect(Rect2(-40, -40, v.x + 80, v.y + 80), Color(0.05, 0, 0.05, 0.6 * clampf(charge / 0.3, 0, 1) if not charge_done else 0.2))
+	var e := clampf(charge / 1.65, 0, 1)
+	var g := float(sim.grav)
+	if not charge_done:
+		for q in 12:                # raggi d'energia
+			var a := q * TAU / 12 + charge * 1.5
+			c.draw_line(p + Vector2(cos(a), sin(a)) * (34 + 10 * sin(charge * 20 + q)), p + Vector2(cos(a), sin(a)) * (60 + 60 * e), Color(1, 0.75, 0.2, 0.5 * e), 2.5)
+	var f := 2 if charge_done else 5
+	var rot := (0.12 if charge_done else -0.42 * e + sin(charge * 60) * 0.03 * e) * g
+	c.draw_set_transform(p + Vector2(-8 * e if not charge_done else 6, 0), rot, Vector2(1, g))
+	c.draw_texture_rect_region(Art.t("big_" + skin.id), Rect2(-24, -31, 48, 48), Rect2(f * 144, 0, 144, 144))
+	c.draw_set_transform(Vector2.ZERO)
+	if not charge_done:
+		var bp := p + Vector2(24, 8 * g)
+		if e > 0.3:
+			_flames(bp, 0.35 + e * 0.75, 0.0)
+		c.draw_set_transform(bp, charge * (4 + e * 40), Vector2(0.62, 0.62))
+		c.draw_texture(Art.t("fireball" if e > 0.55 else "ball"), Vector2(-16, -16))
+		c.draw_set_transform(Vector2.ZERO)
+
 func _draw_player(b: float) -> void:
 	var c := world
+	if state == "charge":
+		_draw_charge()
+		return
 	# scia
 	var cols: Array = trail.col
 	if not cols.is_empty() and state != "dead" and hist.size() > 1:
