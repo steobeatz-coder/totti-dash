@@ -11,8 +11,9 @@ const DT_V := 12.8               # raddoppio: h=1.6, T=0.5
 const DT_G := 51.2
 const FLY_A := 11.0
 const FLY_VMAX := 4.6
+const ROLL_G := 40.0             # modalita' palla: la gravita' si inverte in mezzo battito
 
-enum {SPIKE, BLOCK, PAD, ORB, GORB, SAW, BALL, PORTAL}
+enum {SPIKE, BLOCK, PAD, ORB, GORB, SAW, BALL, PORTAL, ROPE}
 
 class Obj:
 	var t := 0
@@ -36,6 +37,12 @@ var y := 0.5
 var vy := 0.0
 var grav := 1
 var fly := false
+var ball := false       # palla: tocco = inverti gravita'
+var spider := false     # ragno: tocco = teletrasporto sull'altra superficie
+var rope: Obj = null    # corda a cui si e' appesi
+var rope_l := 0.0
+var jump_from := 0.0    # per il disegno del filo
+var jump_beat := -9.0
 var dbl := false        # raddoppio
 var dj := false         # doppio salto
 var air := false        # secondo salto disponibile
@@ -59,10 +66,10 @@ func press() -> void:
 	buf = 9
 
 func snapshot() -> Dictionary:
-	return {i = i, y = y, vy = vy, grav = grav, fly = fly, dbl = dbl, dj = dj, air = air, grounded = grounded, kicks = kicks}
+	return {i = i, y = y, vy = vy, grav = grav, fly = fly, ball = ball, spider = spider, dbl = dbl, dj = dj, air = air, grounded = grounded, kicks = kicks}
 
 func restore(s: Dictionary) -> void:
-	i = s.i; y = s.y; vy = s.vy; grav = s.grav; fly = s.fly; dbl = s.dbl; dj = s.dj; air = s.air
+	i = s.i; y = s.y; vy = s.vy; grav = s.grav; fly = s.fly; ball = s.ball; spider = s.spider; rope = null; dbl = s.dbl; dj = s.dj; air = s.air
 	grounded = s.grounded; kicks = s.kicks
 	since = 0; buf = 0; dead = false; won = false; lo = 0; seg = 0; pit_lo = 0; zone_lo = 0
 	beat = i * DT
@@ -91,6 +98,12 @@ static func obj_pos(o: Obj, b: float) -> Vector2:
 		return Vector2(o.x - o.a * (b - o.bm), o.y)
 	return Vector2(o.x, o.y)
 
+## Punta della corda: oscilla a tempo, a sinistra sul battito in cui va presa.
+static func rope_end(o: Obj, b: float) -> Vector2:
+	var dx := -o.a * cos(PI * (b - o.bm))
+	var l2 := o.a * o.a + (o.y - o.h) * (o.y - o.h)
+	return Vector2(o.x + dx, o.y - sqrt(l2 - dx * dx))
+
 func die(why: String) -> void:
 	if not dead:
 		dead = true
@@ -112,8 +125,14 @@ func step(hold: bool) -> void:
 		return
 	var ceil_h := ceiling()
 	# --- moto
-	var g := DT_G if dbl else JUMP_G
-	if fly:
+	var g := DT_G if dbl else (ROLL_G if ball else JUMP_G)
+	if rope != null:
+		var dx := px - rope.x
+		y = rope.y - sqrt(max(0.1, rope_l * rope_l - dx * dx))
+		vy = 0.0
+		if dx > rope.a + 1.1:      # troppo tardi: la corda finisce
+			rope = null; since = 99; air = false
+	elif fly:
 		var a := FLY_A if hold else -FLY_A
 		var nv: float = clamp(vy + a * DT, -FLY_VMAX, FLY_VMAX)
 		y += (vy + nv) * 0.5 * DT
@@ -154,8 +173,9 @@ func step(hold: bool) -> void:
 		lo += 1
 	var j := lo
 	var n := objs.size()
-	var lim := px + 3.0
+	var lim := px + 4.0
 	var orb: Obj = null
+	var grab: Obj = null
 	while j < n:
 		var o := objs[j]
 		j += 1
@@ -201,6 +221,11 @@ func step(hold: bool) -> void:
 				if not o.used and absf(o.x - px) < 1.0 and absf(o.y - y) < 1.25:
 					if orb == null or absf(orb.x - px) > absf(o.x - px):
 						orb = o
+			ROPE:
+				if not o.used and rope == null and not grounded:
+					var e := rope_end(o, beat)
+					if absf(e.x - px) < 1.7 and absf(e.y - y) < 1.7:
+						grab = o
 			PORTAL:
 				if not o.used and o.x <= px:
 					o.used = true; o.used_at = beat
@@ -215,7 +240,27 @@ func step(hold: bool) -> void:
 			events.append("land")
 	else:
 		since += 1
-	if buf > 0 and orb != null:
+	if rope != null:
+		if buf > 0:
+			rope = null; buf = 0; since = 99; grounded = false; air = true
+			vy = JUMP_V
+			events.append("jump")
+	elif buf > 0 and grab != null:
+		rope = grab; grab.used = true; grab.used_at = beat; buf = 0
+		rope_l = Vector2(px - grab.x, y - grab.y).length()
+		vy = 0.0
+		events.append("grab")
+	elif ball or spider:
+		if buf > 0 and grounded:
+			buf = 0; grav = -grav; vy = 0.0
+			if spider:
+				jump_from = y; jump_beat = beat
+				y = ceil_h - 0.5 if grav == -1 and ceil_h > 0.0 else 0.5
+				events.append("zip")
+			else:
+				grounded = false; since = 99
+				events.append("roll")
+	elif buf > 0 and orb != null:
 		orb.used = true; orb.used_at = beat; buf = 0; grounded = false; since = 99; air = true
 		if orb.t == GORB:
 			grav = -grav; vy = 0.0
@@ -250,7 +295,12 @@ func _portal(k: String) -> void:
 		"grav": grav = -1; vy = 0.0
 		"norm": grav = 1; vy = 0.0
 		"fly": fly = true; vy = 3.0; grav = 1; dbl = false
-		"run": fly = false; vy = min(vy, 0.0)
+		"ball": ball = true; spider = false; dbl = false
+		"spider": spider = true; ball = false; dbl = false
+		"run":
+			if ball or spider:
+				grav = 1; vy = 0.0
+			fly = false; ball = false; spider = false; vy = min(vy, 0.0)
 		"dj": dj = true
 		"djoff": dj = false
 		"dt": dbl = true

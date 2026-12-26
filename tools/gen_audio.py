@@ -92,6 +92,8 @@ S={
   A="7 7 . 7 8 . 7 . 9 . 8 . 7 . 5 .  7 7 . 7 8 . 7 . 5 . 4 . 2 . 1 .",B="14 . 12 . 11 . 9 . 11 . 9 . 8 . 7 .  12 . 11 . 9 . 8 . 9 8 7 5 4 2 1 0",claps=0),
 'l8':dict(root=57,sc='harm',ch=[0,5,3,4],lead='super',bass='acid',arp='pluck',bv='16',hard=1,
   A="4 - 4 5 7 - 5 - 4 - 2 - 4 - . .  7 - 7 8 9 - 7 - 5 - 4 - 3 - 4 -",B="11 - 9 - 7 - 9 - 11 - . 11 12 - 11 -  9 - 7 - 5 - 7 - 8 - 6 - 7 - - -",claps=1),
+'l9':dict(root=57,sc='harm',ch=[0,3,4,0],lead='mando',bass='bass',arp='pluck',bv='16',hard=1,
+  A="4 . 7 . 6 7 6 4 5 . 4 . 3 4 3 1  2 . 4 . 3 4 3 1 2 . 1 . 0 - . .",B="7 7 . 9 8 . 7 . 8 8 . 10 9 . 8 .  9 9 . 11 10 . 9 . 7 8 7 6 4 3 2 1",claps=0),
 'menu':dict(root=60,sc='major',ch=[0,5,3,4],lead='chip',bass='tuba',arp='mando',bv='off',bpm=108,struct=[[8,2],[8,3]],
   A="4 - - 2 4 - 5 - 7 - - - 5 - 4 -  2 - - 1 2 - 4 - 5 - - - 4 - 2 -",B="7 - 9 - 8 - 7 - 5 - 7 - 4 - - -  5 - 4 - 2 - 4 - 1 - 2 - 0 - - -",claps=1),
 'survival':dict(root=59,sc='dorian',ch=[0,3,6,4],lead='square',bass='bass',arp='pluck',bv='off',bpm=140,struct=[[8,2],[8,3],[8,3],[8,3]],

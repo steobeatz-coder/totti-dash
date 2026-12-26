@@ -10,7 +10,7 @@ Godot 4.4 o successivo -> Importa -> `project.godot` -> F5. Su PC: Spazio o clic
 2. Installa JDK 17 e Android SDK (build-tools 34, platform-tools); indica i percorsi in *Impostazioni editor > Export > Android*.
 3. *Progetto > Esporta > Android > Esporta progetto*. Il preset e' gia' pronto (arm64 + armv7).
 
-La chiave di firma Android non e' inclusa in questo repository: indica la tua nel preset.
+La firma e' `android_sign/tottidash.keystore` (alias e password: `tottidash`). E' una chiave di prova: per una pubblicazione creane una tua e tienila privata.
 Google Play richiede inoltre un file AAB, una targetSdk aggiornata e i diritti su nome e immagine di Totti.
 
 ## Struttura
@@ -22,6 +22,7 @@ Google Play richiede inoltre un file AAB, una targetSdk aggiornata e i diritti s
 ## Spartito: ogni simbolo = 1 battuta (4 battiti)
 `1.2.` tocco sul battito, con 1-3 spine / `B` porta / `ST` scala / `PIT` buche / `PL` colonne / `OR` `OR2` sfere / `PD` `PP` pad /
 `BL` `BL4` palloni / `SW` `SU` lame mobili / `CR` corridoio / `DJ` doppio salto / `G:1.1.` gravita' (2 battute) / `GO` sfere gravita' /
+`CO3` corde (3) su buco gigante / `P:.1.1.1..` palla (1 segno = 1 battito) / `S:..1...1.` ragno (1 segno = mezzo battito) /
 `8:.1.1.1..` raddoppio / `F:4 5 3;3.2` volo (altezze; apertura) / `>5` `<4` velocita' / `BOSS K KK KKK BB BB2 FB:` boss.
 Se cambi la lunghezza di un livello aggiorna `struct` e rigenera la musica: `python3 tools/gen_audio.py l1`.
 

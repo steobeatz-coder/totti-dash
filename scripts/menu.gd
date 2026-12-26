@@ -28,7 +28,7 @@ func _ready() -> void:
 	hero.draw.connect(_draw_hero)
 	add_child(layer)
 	layer.add_child(hero)
-	sel = clampi(int(Save.d.last), 0, 7)
+	sel = clampi(int(Save.d.last), 0, 8)
 	if page == "levels":
 		practice = arg >= 100
 		sel = arg % 100
@@ -130,8 +130,8 @@ func _home() -> void:
 	root.add_child(hb)
 
 func next_level() -> int:
-	var l: int = clampi(int(Save.d.last), 0, 7)
-	if Save.d.done.has(Game.data.levels[l].id) and l < 7:
+	var l: int = clampi(int(Save.d.last), 0, 8)
+	if Save.d.done.has(Game.data.levels[l].id) and l < 8:
 		return l + 1
 	return l
 
@@ -192,7 +192,7 @@ func _levels() -> void:
 	UI.button(root, "NORMALE" if practice else "PRATICA", Rect2(v.x / 2 + 40, y + 200, 130, 56), func(): practice = not practice; show_page("levels"), 10)
 
 func _sel(d: int) -> void:
-	sel = posmod(sel + d, 8)
+	sel = posmod(sel + d, 9)
 	show_page("levels")
 
 func _bar(x: float, y: float, w: float, s: String, p: int, col: String) -> void:
@@ -216,9 +216,9 @@ func _unhandled_input(e: InputEvent) -> void:
 func _drills() -> void:
 	head("ALLENAMENTO")
 	var v := vs()
-	for q in 8:
+	for q in 10:
 		var d: Dictionary = Game.data.drills[q]
-		UI.button(root, d.name, Rect2(v.x / 2 - 270 + (q % 2) * 280, 62 + (q / 2) * 58, 260, 48), func(): main.play("drill", q), 11, q == 0)
+		UI.button(root, d.name, Rect2(v.x / 2 - 270 + (q % 2) * 280, 56 + (q / 2) * 48, 260, 43), func(): main.play("drill", q), 11, q == 0)
 	UI.label(root, "Musica rallentata e checkpoint automatici a ogni battuta.", Rect2(20, 298, v.x - 40, 22), 16)
 
 # ------------------------------------------------------------ SPOGLIATOIO
@@ -285,11 +285,11 @@ func _scores() -> void:
 		UI.label(root, s, Rect2(x + 24, 88 + q * 20.5, 250, 20), 15, "ffffff" if q else "ffe066", HORIZONTAL_ALIGNMENT_LEFT)
 	UI.panel(root, Rect2(x + 296, 56, 284, 250))
 	UI.label(root, "LIVELLI", Rect2(x + 296, 66, 284, 18), 10, "ffd257", HORIZONTAL_ALIGNMENT_CENTER, true)
-	for q in 8:
+	for q in 9:
 		var l: Dictionary = Game.data.levels[q]
-		UI.label(root, l.name.capitalize() if l.name != "SPQR" else l.name, Rect2(x + 312, 88 + q * 20.5, 170, 20), 15, "ffffff", HORIZONTAL_ALIGNMENT_LEFT)
-		UI.label(root, "%d%%  (%d)" % [Save.best(l.id), int(Save.d.attempts.get(l.id, 0))], Rect2(x + 470, 88 + q * 20.5, 96, 20), 15, "7dffa0" if Save.best(l.id) >= 100 else "ffe066", HORIZONTAL_ALIGNMENT_RIGHT)
-	UI.label(root, "Salti: %d    Morti: %d" % [int(Save.d.jumps), int(Save.d.deaths)], Rect2(x + 296, 270, 284, 20), 15)
+		UI.label(root, l.name.capitalize() if l.name != "SPQR" else l.name, Rect2(x + 312, 88 + q * 19.5, 170, 20), 15, "ffffff", HORIZONTAL_ALIGNMENT_LEFT)
+		UI.label(root, "%d%%  (%d)" % [Save.best(l.id), int(Save.d.attempts.get(l.id, 0))], Rect2(x + 470, 88 + q * 19.5, 96, 20), 15, "7dffa0" if Save.best(l.id) >= 100 else "ffe066", HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.label(root, "Salti: %d    Morti: %d" % [int(Save.d.jumps), int(Save.d.deaths)], Rect2(x + 296, 276, 284, 20), 15)
 
 # ------------------------------------------------------------ IMPOSTAZIONI
 func _settings() -> void:

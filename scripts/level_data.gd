@@ -139,6 +139,40 @@ func add(t: String) -> void:
 		spike_row(1.6, 6.0)
 		portal(6.2, "norm")
 		adv(8); return
+	if t.begins_with("CO"):      # corde sopra un buco gigante: n corde
+		var n := int(t.substr(2))
+		var len_b: float = 4.0 * ceil((2.0 * n + 1.3) / 4.0)
+		tap([0]); pit(0.2, 2.0 * n + 0.45)
+		for q in n:
+			tap([0.5 + 2 * q, 1.5 + 2 * q])
+			var o := _o(Sim.ROPE, 1.0 + 2 * q, 8.6)
+			o.a = v * 0.5; o.h = 2.7; o.bm = cb + 0.5 + 2 * q
+		if len_b - (2.0 * n + 0.7) > 1.2:
+			tap([len_b - 1.0]); spikes(len_b - 0.5, 1)
+		adv(len_b); return
+	if t.begins_with("P:") or t.begins_with("S:"):      # palla (1 segno = 1 battito) e ragno (1 segno = mezzo)
+		var sp := t[0] == "S"
+		var s := t.substr(2)
+		var u := 0.5 if sp else 1.0
+		var tot := s.length() * u
+		var at: Array[float] = []
+		for q in s.length():
+			if s[q] == "1":
+				at.append(q * u)
+		portal(0.0, "spider" if sp else "ball")
+		zone(-0.3, tot - 0.9, GH)
+		tap(at)
+		var up := false
+		for q in at.size():
+			var stop: float = at[q + 1] + (-0.2 if sp else 0.3) if q + 1 < at.size() else tot - 1.7
+			var from: float = at[q] + 0.27
+			if stop - from < 1.3 / v:
+				spikes((from + stop) * 0.5, 1, GH if up else 0.0, up)
+			else:
+				spike_row(from, stop, GH if up else 0.0, up)
+			up = not up
+		portal(tot - 1.2, "run")
+		adv(tot); return
 	if t.begins_with("F"):
 		_fly(t); return
 	match t:

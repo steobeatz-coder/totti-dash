@@ -1,5 +1,5 @@
 // Tiene il gioco sul telefono: dopo la prima apertura funziona senza internet. Cambia V a ogni nuova versione.
-const V = 'totti-dash-1';
+const V = 'totti-dash-2';
 const F = ['./', 'index.html', 'index.js', 'index.wasm', 'index.pck', 'index.png', 'index.icon.png', 'index.apple-touch-icon.png',
   'index.audio.worklet.js', 'index.audio.position.worklet.js', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F)).then(() => self.skipWaiting())));

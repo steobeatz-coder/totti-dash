@@ -75,11 +75,11 @@ func _ready() -> void:
 		"drill":
 			info = data.drills[idx]
 			bpm = 140.0; pitch = 0.8; music = "survival"; loop = true
-			theme = idx % 8
+			theme = [0, 4, 2, 5, 1, 3, 6, 8, 8, 7][idx]
 		"survival":
 			info = {name = "SOPRAVVIVENZA", id = "surv"}
 			bpm = 140.0; music = "survival"; loop = true
-			theme = randi() % 8
+			theme = randi() % 9
 		_:
 			info = data.levels[idx]
 			bpm = info.bpm; music = info.music; theme = int(info.theme)
@@ -351,12 +351,22 @@ func _event(e: String) -> void:
 			spin = 0.0
 			Snd.play("kick"); _emit(p, 10, 6, Color("ffd93c"), 6.0)
 			shots.append({p = scr(p), t = 0.0})
+		"grab":
+			spin = 0.0
+			Snd.play("orb", 0.6); _emit(p, 6, 0, Color("d9a441"), 3.0)
+		"roll":
+			Snd.play("jump", 0.7); _emit(p, 4, part.i, Color.WHITE, 2.6); Save.d.jumps += 1
+		"zip":
+			Snd.play("orb", 1.7); Save.d.jumps += 1
+			_emit(p, 8, 6, Color("b45aff"), 4.0)
+			_emit(Vector2(sim.px, sim.jump_from), 5, 0, Color("b8f03c"), 3.0)
+			hist.clear()
 		"die": _die()
 		"win": _win()
 	if e.begins_with("portal:"):
 		Snd.play("portal")
 		var k := e.substr(7)
-		flash_c = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "fly": Color("ff9f1c"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a")}.get(k, Color.WHITE)
+		flash_c = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "fly": Color("ff9f1c"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a"), "ball": Color("ff5a5a"), "spider": Color("b45aff")}.get(k, Color.WHITE)
 		flash = 0.35
 		_emit(p, 14, 1, flash_c, 6.0)
 
@@ -441,7 +451,7 @@ func _end_panel(title: String, sub: String, extra: String, won: bool) -> void:
 	UI.label(overlay, sub, Rect2(x + 10, y + 44, 420, 22), 18, "ffffff")
 	UI.label(overlay, extra, Rect2(x + 20, y + 70, 400, 70), 16, "fff3d0", HORIZONTAL_ALIGNMENT_CENTER, false, true)
 	UI.button(overlay, "RIGIOCA", Rect2(x + 20, y + 152, 124, 42), _replay)
-	if won and mode == "level" and idx < 7:
+	if won and mode == "level" and idx < 8:
 		UI.button(overlay, "PROSSIMO", Rect2(x + 158, y + 152, 124, 42), func(): main.play("level", idx + 1), 10, true)
 	UI.button(overlay, "MENU", Rect2(x + 296, y + 152, 124, 42), leave)
 	overlay.scale = Vector2(0.9, 0.9); overlay.pivot_offset = v / 2
@@ -722,6 +732,21 @@ func _draw_world() -> void:
 				c.draw_set_transform(scr(Vector2(o.x, o.y)), b * 1.5, Vector2(k, k) * (1.25 if o.boss else 1.0))
 				c.draw_texture(tx, -tx.get_size() / 2)
 				c.draw_set_transform(Vector2.ZERO)
+			Sim.ROPE:
+				var on := sim.rope == o and state != "dead"
+				var tip := Vector2(X, sim.y + 0.55) if on else Sim.rope_end(o, b if not o.used or b < o.bm + 1.0 else o.bm + 1.0 + sin((b - o.bm - 1.0) * PI) * 0.25)
+				var p0 := scr(Vector2(o.x, o.y))
+				var p1 := scr(tip)
+				c.draw_line(p0, p1, Color("3a1c0a"), 8)
+				c.draw_line(p0, p1, Color("c98f4a"), 5)
+				var n := int(p0.distance_to(p1) / 9.0)
+				for m in n:
+					var u := p0.lerp(p1, float(m) / n)
+					c.draw_line(u + Vector2(-2, -2), u + Vector2(2, 2), Color("7a4a1a"), 1.5)
+				c.draw_texture(Art.t("ropeend"), p1 + Vector2(-10, -8))
+				if not o.used:      # cerchio: tocca quando ci sei dentro
+					var near: float = clamp(1.0 - absf(b - o.bm) * 0.8, 0.0, 1.0)
+					c.draw_arc(p1, 26 - 8 * near, 0, TAU, 20, Color(1, 0.9, 0.3, 0.25 + 0.7 * near), 2.5)
 			Sim.PORTAL:
 				var tx := Art.t("portal_" + o.k)
 				var hgt := 2.6
@@ -817,6 +842,16 @@ func _draw_player(b: float) -> void:
 	elif state == "win":
 		f = 14 + int(b * 2) % 4 if b > lv.win_beat + 1 else 6
 		p.y -= absf(sin(b * PI)) * 14
+	elif sim.ball:
+		c.draw_set_transform(p, b * 5.5 * sim.grav, Vector2(0.86, 0.86))
+		c.draw_texture(Art.t("rollball"), Vector2(-22, -22))
+		c.draw_set_transform(Vector2.ZERO)
+		return
+	elif sim.rope != null:
+		f = 8
+		var ang := clampf((sim.px - sim.rope.x) / 6.0, -0.5, 0.5)
+		rot = -ang
+		p.y += 10
 	elif sim.fly:
 		f = 8 + int(b * 4) % 2
 		rot = clamp(-sim.vy * 0.09, -0.45, 0.45)
@@ -838,6 +873,21 @@ func _draw_player(b: float) -> void:
 	if absf(s.x) < 0.08:
 		s.x = 0.08
 	s.y *= sim.grav if state in ["play", "pause"] else 1
+	if sim.spider and state == "play":
+		var zt := b - sim.jump_beat      # filo dello scatto
+		if zt < 0.3:
+			var q0 := scr(Vector2(sim.px, sim.jump_from))
+			c.draw_line(q0, p, Color(0.72, 0.94, 0.24, 1.0 - zt / 0.3), 10 * (1.0 - zt / 0.3) + 1)
+			c.draw_line(q0, p, Color(1, 1, 1, 1.0 - zt / 0.3), 3)
+		var sg := float(sim.grav)
+		for q in 4:                     # zampe meccaniche
+			for side in [-1, 1]:
+				var lift := maxf(0.0, sin(b * TAU + q * 1.7 + side)) * 5.0
+				var k0 := p + Vector2(side * 3, (2 + q * 1.5) * sg)
+				var k1 := p + Vector2(side * (13 + q * 3), (-10 + q * 4) * sg - lift * sg)
+				var k2 := p + Vector2(side * (17 + q * 4), 15 * sg - lift * sg)
+				for w in [[5.0, Color("14081f")], [2.5, Color("b45aff")]]:
+					c.draw_line(k0, k1, w[1], w[0]); c.draw_line(k1, k2, w[1], w[0])
 	c.draw_set_transform(p, rot, s)
 	c.draw_texture_rect_region(tx, Rect2(-24, -31, 48, 48), Rect2(f * 48, 0, 48, 48))
 	c.draw_set_transform(Vector2.ZERO)
@@ -861,7 +911,7 @@ func _draw_glow() -> void:
 		if o.t in [Sim.ORB, Sim.GORB, Sim.PAD, Sim.PORTAL] and not (o.used and o.t != Sim.PORTAL):
 			var col := Color("ffc93c")
 			if o.t == Sim.GORB: col = Color("3cb4ff")
-			if o.t == Sim.PORTAL: col = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a"), "fly": Color("ff9f1c")}.get(o.k, Color("8888aa"))
+			if o.t == Sim.PORTAL: col = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a"), "fly": Color("ff9f1c"), "ball": Color("ff5a5a"), "spider": Color("b45aff")}.get(o.k, Color("8888aa"))
 			col.a = 0.35 + pulse * 0.3
 			var r := 90.0 + pulse * 22 if o.t != Sim.PORTAL else 170.0
 			var p := scr(Vector2(o.x, o.y if o.t != Sim.PORTAL else 2.6))

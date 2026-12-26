@@ -12,5 +12,5 @@ static func bg(n: String) -> Texture2D:
 	return c[k]
 static var title: Font = load("res://assets/fonts/title.ttf")
 static var body: Font = load("res://assets/fonts/body.ttf")
-const ACC := ["ffffff", "f7b41c", "fff0c8", "ffe9a8", "ffd257", "9fd4ff", "ffc93c", "27e8ff"]
-const AMB := ["ffffff", "ffcf5a", "fff0c0", "fff4e8", "f7b41c", "ffffff", "ff9a3c", "ff2d8e"]
+const ACC := ["ffffff", "f7b41c", "fff0c8", "ffe9a8", "ffd257", "9fd4ff", "ffc93c", "27e8ff", "b8f03c"]
+const AMB := ["ffffff", "ffcf5a", "fff0c0", "fff4e8", "f7b41c", "ffffff", "ff9a3c", "ff2d8e", "b8f03c"]
