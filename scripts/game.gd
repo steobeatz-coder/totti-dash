@@ -160,7 +160,7 @@ func _layout() -> void:
 	pct_l.position = Vector2((v.x + w) / 2 + 8, 5)
 	joke_l.size.x = v.x - 40; joke_l.position = Vector2(20, 84)
 	info_l.size.x = v.x - 120; info_l.position = Vector2(60, 24)
-	boss_l.position = Vector2((v.x - 300) / 2, 50)
+	boss_l.position = Vector2((v.x - 300) / 2, v.y - 40 if rat else 50.0)
 	pause_b.position = Vector2(v.x - 64 - UI.inset(v.x), 6)
 	for q in cp_btns.size():
 		cp_btns[q].position = Vector2(v.x / 2 - 74 + q * 78, v.y - 46)
@@ -198,7 +198,7 @@ func restart(first := false) -> void:
 		lv.win_beat = 1e9
 		grow()
 	elif first or lv == null:
-		lv = LevelData.from_bars(info.bars)
+		lv = LevelData.from_bars(info.bars, rat)
 	sim = Sim.new(lv)
 	for o in lv.objs:
 		o.used = false; o.used_at = -99.0; o.gone = false; o.seen_gone = false
@@ -327,6 +327,15 @@ func _tick(dt: float) -> void:
 	if hist.size() > 16:
 		hist.pop_front()
 	land_t += dt
+	if rat:
+		for q in range(sim.lo, mini(sim.lo + 40, lv.objs.size())):
+			var o := lv.objs[q]
+			if o.t == Sim.BALL and o.k == "slam" and not o.gone and not o.used and sim.beat >= o.bm - 1.0:
+				o.used = true
+				shake = maxf(shake, 0.45)
+				Snd.play("kick", 0.6)
+				if o.y < 0.8:
+					_emit(Vector2(o.x, 0.2), 6, 0, Color("8ae04a"), 4.0)
 	if not sim.grounded and not sim.fly:
 		spin += dt * bpm / 60.0
 	if info_l.text != "" and sim.beat > 6 and mode != "drill":
@@ -777,10 +786,8 @@ func boss_pos() -> Vector2:
 	var b := beat_now()
 	var k: float = clamp((b - lv.boss_from) / 4.0, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 3)
-	if rat:                      # corre a terra, salta a tempo e ogni tanto si lancia avanti
-		var hit := 40.0 * maxf(0.0, 1.0 - boss_hit / 0.5)
-		var rage := 1.0 if sim.kicks > lv.hp * 0.66 else 0.0
-		return Vector2(vs().x + 110 - 186 * k + hit + sin(b * PI * 0.25) * 10, gy() - 74 - absf(sin(b * PI)) * (12 + 14 * rage) - hit * 0.6)
+	if rat:                      # il muso del topo gigante, al centro
+		return Vector2(vs().x * 0.5 + 24 + sin(b * PI * 0.25) * 16, gy() - 158 + 300 * (1.0 - k) + sin(b * PI * 0.5) * 5)
 	return Vector2(vs().x + 90 - 170 * k, gy() - 130 + sin(b * PI * 0.5) * 34 - (absf(sin(b * PI)) * 8))
 
 func boss_on() -> bool:
@@ -802,6 +809,112 @@ func _ground(x0: float, x1: float, tex: Texture2D, up: bool, y: float) -> void:
 			world.draw_set_transform(Vector2.ZERO)
 		x += w
 		off = 0.0
+
+## Er topo: mezzo busto enorme dietro al pavimento. Le braccia seguono i pugni in arrivo.
+var fists: Array = []         # [punto schermo, spalla, davanti]
+func _calc_fists(b: float) -> void:
+	fists.clear()
+	var v := vs()
+	var f := boss_pos()
+	var near := []
+	var q := sim.lo
+	while q > 0 and lv.objs[q - 1].x > sim.px - 12:
+		q -= 1
+	while q < lv.objs.size() and lv.objs[q].x < sim.px + 16:
+		var o := lv.objs[q]
+		q += 1
+		if o.t == Sim.BALL and not o.seen_gone:
+			near.append(o)
+	for side in 2:
+		var sh := f + Vector2((-1 if side == 0 else 1) * 128, 62)
+		var rest := f + Vector2((-72.0 if side == 0 else 150.0) + 5 * sin(b * PI), 108 + 7 * sin(b * PI + side * 2))
+		var p := rest
+		var hot := false
+		for o in near:
+			if int(o.i) % 2 != side:
+				continue
+			var d: float = b - o.bm
+			if d < -1.75 or d > 0.95:
+				continue
+			hot = true
+			if o.k == "slam":
+				var up := scr(Vector2(o.x, o.y + 4.6))
+				if d < -1.3:
+					p = rest.lerp(up, smoothstep(0, 1, (d + 1.75) / 0.45))
+				elif d < 0.4:
+					var w := scr(Sim.obj_pos(o, b))
+					p = Vector2(w.x, maxf(w.y, up.y))
+				else:
+					p = scr(Vector2(o.x, o.y)).lerp(rest, smoothstep(0, 1, (d - 0.4) / 0.55))
+			else:
+				var st := scr(Sim.obj_pos(o, maxf(b, o.bm - 0.95)))
+				if d < -0.95:
+					p = rest.lerp(st, smoothstep(0, 1, (d + 1.75) / 0.8))
+				elif d < 0.35:
+					p = scr(Sim.obj_pos(o, b))
+				else:
+					p = scr(Sim.obj_pos(o, o.bm + 0.35)).lerp(rest, smoothstep(0, 1, (d - 0.35) / 0.6))
+			break
+		fists.append([p, sh, hot])
+	for o in near:
+		if b < o.bm - 1.0 or b > o.bm + 0.45:
+			continue
+		var w := scr(Sim.obj_pos(o, b))
+		if o.k == "slam":
+			w.y = maxf(w.y, scr(Vector2(o.x, o.y + 4.6)).y)
+		if not fists.any(func(q): return q[0].distance_to(w) < 14):
+			fists.append([w, f + Vector2((-1 if int(o.i) % 2 == 0 else 1) * 128, 62), true])
+
+func _draw_rat(b: float, pulse: float) -> void:
+	var c := world
+	_calc_fists(b)
+	var p := boss_pos()
+	var ph := 0
+	if boss_hit < 0.45 or boss_dead > 0:
+		ph = 1
+	elif (fists[0][2] or fists[1][2]) and fposmod(b, 2.0) < 1.0:
+		ph = 2
+	var hit := maxf(0.0, 1.0 - boss_hit / 0.4)
+	var off := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * hit * 9
+	if boss_dead > 0:            # affonda nella melma
+		off += Vector2(sin(boss_dead * 50) * 7, boss_dead * boss_dead * 330)
+		if int(boss_dead * 60) % 4 == 0:
+			_emit(Vector2(_vx() + (p.x + randf_range(-90, 90) - ox()) / TS, randf_range(1, 6)), 7, [0, 1, 4][randi() % 3], [Color("8ae04a"), Color.WHITE, Color.WHITE][randi() % 3], 9.0)
+	var s := 1.0 + pulse * 0.015
+	c.draw_set_transform(p + off, sin(b * PI * 0.25) * 0.03, Vector2(s, s))
+	c.draw_texture(Art.t("bigrat%d" % ph), Vector2(-182, -134), Color(0.86, 0.84, 0.9) if hit <= 0 else Color(1.5, 0.9, 0.9))
+	c.draw_set_transform(Vector2.ZERO)
+	if ph != 1:                  # occhi che brillano
+		for x in [-42, 42]:
+			c.draw_texture_rect(Art.t("glow"), Rect2(p + off + Vector2(x - 36, -72), Vector2(72, 72)), false, Color(1, 0.25, 0.1, 0.35 + pulse * 0.3))
+	for f in fists:              # braccia pelose
+		var a: Vector2 = f[1] + off
+		var e: Vector2 = f[0] + off
+		var mid := (a + e) / 2 + Vector2(signf(a.x - p.x) * 34, 26)
+		for q in 11:
+			var u := q / 10.0
+			var w := a.lerp(mid, u).lerp(mid.lerp(e, u), u)
+			var z := 1.5 - 0.55 * u
+			c.draw_texture_rect(Art.t("ratarm"), Rect2(w - Vector2(20, 20) * z, Vector2(40, 40) * z), false, Color(0.8, 0.8, 0.86))
+
+func _draw_fists(b: float) -> void:
+	var c := world
+	# bersagli a terra: dove arriva il pugno
+	for q in range(sim.lo, lv.objs.size()):
+		var o := lv.objs[q]
+		if o.x > sim.px + 20:
+			break
+		if o.t == Sim.BALL and not o.gone and b < o.bm - 0.9 and o.y < 0.8:
+			var p := scr(Vector2(o.x, 0.04))
+			var k := 0.5 + 0.5 * sin(b * TAU)
+			c.draw_set_transform(p, 0, Vector2(1, 0.32))
+			c.draw_circle(Vector2.ZERO, 25, Color(1, 0.2, 0.1, 0.28 + 0.2 * k))
+			c.draw_arc(Vector2.ZERO, 25, 0, TAU, 24, Color(1, 0.35, 0.2, 0.9), 4)
+			c.draw_set_transform(Vector2.ZERO)
+	if not boss_on() or boss_dead > 0:
+		return
+	for f in fists:
+		c.draw_texture(Art.t("fist"), f[0] + Vector2(-34, -32))
 
 func _draw_boss(b: float, pulse: float) -> void:
 	var c := world
@@ -844,7 +957,7 @@ func _intro(dt: float) -> void:
 	var was := intro_t
 	intro_t += dt
 	var at := func(x: float) -> bool: return was < x and intro_t >= x
-	var hole := Vector2(sim.px + (vs().x * 0.66 - ox()) / TS, 0.2)
+	var hole := Vector2(sim.px + (vs().x * 0.5 + 24 - ox()) / TS, 0.4)
 	if intro_t < 1.1 and int(intro_t * 5) != int(was * 5):
 		Snd.play("click", 0.6)
 	if at.call(1.35):
@@ -858,6 +971,10 @@ func _intro(dt: float) -> void:
 		shake = 1.8; flash = 0.7; flash_c = Color("8ae04a")
 		for q in 3:
 			_emit(hole + Vector2(q - 1, 0.5), 26, [0, 4, 0][q], [Color("8ae04a"), Color.WHITE, Color("4a7a2a")][q], 13.0)
+	if at.call(3.83):
+		Snd.play("kick", 0.5); Snd.play("boom", 1.3); shake = 1.4
+		for q in [-1, 1]:
+			_emit(Vector2(sim.px + (vs().x * 0.5 + 24 + q * 172 - ox()) / TS, 0.2), 12, 0, Color("8ae04a"), 8.0)
 	if at.call(4.3) or at.call(4.55) or at.call(4.8) or at.call(5.05):
 		Snd.play("orb", randf_range(1.7, 2.3))
 	if at.call(5.6):
@@ -884,38 +1001,41 @@ func _draw_intro() -> void:
 	var g := gy()
 	var T := intro_t
 	c.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 7 if Save.d.shake and shake > 0 else Vector2.ZERO
-	var hx := v.x * 0.66
-	_ground(-20, hx - 70, Art.t("ground9"), true, g)
-	_ground(hx + 70, v.x + 20, Art.t("ground9"), true, g)
-	# topo che sale dal buco
+	var hx := v.x * 0.5 + 24
 	var up := 0.0
 	if T > 3.2:
-		var u := (T - 3.2) / 0.75
-		up = minf(u, 1.0) * 190.0 + sin(clampf(u, 0, 1) * PI) * 70.0
+		var u := (T - 3.2) / 0.7
+		up = minf(u, 1.0) + sin(clampf(u, 0, 1) * PI) * 0.12
 	var talk := T > 4.2 and T < 5.4
 	if T > 3.2:
-		var s := 1.05 + 0.03 * sin(T * 9)
-		c.draw_set_transform(Vector2(hx, g + 116 - up), sin(T * 5) * 0.04, Vector2(s, s))
-		c.draw_texture(Art.t("rat%d" % (2 if (talk and int(T * 9) % 2 == 0) or T < 3.9 else 0)), Vector2(-88, -94))
-		c.draw_set_transform(Vector2.ZERO)
-	# buco di melma davanti al topo
-	c.draw_rect(Rect2(hx - 70, g + 5, 140, 90), Color("0c1a0a"))
-	var lv_y := 26.0 - (6.0 * sin(T * 14) if T > 1.3 and T < 3.2 else 2.0 * sin(T * 3))
-	c.draw_rect(Rect2(hx - 70, g + lv_y, 140, 90), Color("5ab02a"))
-	c.draw_rect(Rect2(hx - 70, g + lv_y, 140, 5), Color("a8f05a"))
-	for q in 5:
-		var bu := fposmod(T * (0.8 + q * 0.13) + q * 0.37, 1.0)
-		c.draw_circle(Vector2(hx - 54 + q * 27, g + lv_y + 14 - bu * 14), 2 + 4 * bu, Color("a8f05a"))
-	c.draw_rect(Rect2(hx - 73, g, 4, 90), Color("8ae04a")); c.draw_rect(Rect2(hx + 69, g, 4, 90), Color("8ae04a"))
-	# occhi nel buio prima dell'uscita
-	if T > 1.3 and T < 3.2:
-		var o := clampf((T - 1.3) / 0.25, 0, 1)
-		for sx in [-20, 20]:
-			c.draw_set_transform(Vector2(hx + sx, g + 14 - 20 * clampf((T - 1.3) / 1.6, 0, 1)), 0, Vector2(1, o))
-			c.draw_circle(Vector2.ZERO, 11, Color("fff7c0")); c.draw_circle(Vector2(-3, 1), 5, Color("e01e2e")); c.draw_circle(Vector2(-3, 1), 2, Color("1a0c14"))
+		var p := Vector2(hx, g - 158 + 300 * (1.0 - up) + 3 * sin(T * 4))
+		var fy := clampf((T - 3.65) / 0.18, 0, 1)
+		for sd in [-1, 1]:
+			var a := p + Vector2(sd * 128, 62)
+			var e := Vector2(hx + sd * 172, lerpf(g - 230, g - 18, fy * fy))
+			for q in 11:
+				var u2 := q / 10.0
+				var w := a.lerp((a + e) / 2 + Vector2(sd * 34, 0), u2).lerp(((a + e) / 2 + Vector2(sd * 34, 0)).lerp(e, u2), u2)
+				var z := 1.5 - 0.55 * u2
+				c.draw_texture_rect(Art.t("ratarm"), Rect2(w - Vector2(20, 20) * z, Vector2(40, 40) * z), false)
+		c.draw_texture(Art.t("bigrat%d" % (2 if (talk and int(T * 9) % 2 == 0) or T < 4.1 else 0)), p + Vector2(-182, -134))
+		for x2 in [-42, 42]:
+			c.draw_texture_rect(Art.t("glow"), Rect2(p + Vector2(x2 - 44, -80), Vector2(88, 88)), false, Color(1, 0.25, 0.1, 0.5))
+	elif T > 1.3:                # due occhi enormi nel buio
+		var o := clampf((T - 1.3) / 0.3, 0, 1) * (0.1 if fposmod(T, 0.9) < 0.07 else 1.0)
+		for x2 in [-42, 42]:
+			var e := Vector2(hx + x2, g - 130 + 4 * sin(T * 3))
+			c.draw_texture_rect(Art.t("glow"), Rect2(e - Vector2(60, 60), Vector2(120, 120)), false, Color(1, 0.15, 0.05, 0.7 * o))
+			c.draw_set_transform(e, 0, Vector2(1, o))
+			c.draw_circle(Vector2.ZERO, 18, Color("8a1010")); c.draw_circle(Vector2.ZERO, 15, Color("ff3a1a")); c.draw_circle(Vector2.ZERO, 10, Color("ffb02a"))
+			c.draw_rect(Rect2(-2.5, -9, 5, 18), Color("0c070f"))
 			c.draw_set_transform(Vector2.ZERO)
+	_ground(-20, v.x + 20, Art.t("ground9"), true, g)
+	if T > 3.65:
+		for sd in [-1, 1]:
+			c.draw_texture(Art.t("fist"), Vector2(hx + sd * 172 - 34, lerpf(g - 262, g - 44, minf(1.0, (T - 3.65) / 0.18))))
 	# Totti arriva di corsa e si ferma
-	var x := lerpf(-40, ox(), clampf(T / 1.0, 0, 1))
+	var x := lerpf(-40, minf(ox(), hx - 230), clampf(T / 1.0, 0, 1))
 	var f := int(T * 14) % 6 if T < 1.0 else (6 if T > 3.2 and T < 3.6 else 14)
 	var y := g - 16.0 - (26.0 * sin(clampf((T - 3.2) / 0.4, 0, 1) * PI) if T > 3.2 else 0.0)
 	c.draw_set_transform(Vector2(x, y), 0, Vector2(1.5, 1.5))
@@ -925,9 +1045,9 @@ func _draw_intro() -> void:
 		c.draw_texture_rect_region(Art.t("big_" + skin.id), Rect2(-24, -36, 48, 48), Rect2(5 * 144, 0, 144, 144))
 	c.draw_set_transform(Vector2.ZERO)
 	if T > 1.2 and T < 2.9:
-		_talk(Vector2(maxf(x + 40, 190), g - 130), "MA CHE E' STA PUZZA?", (T - 1.2) * 26, Vector2(x + 14, g - 66))
+		_talk(Vector2(maxf(x + 40, 150), g - 130), "MA CHE E' STA PUZZA?", (T - 1.2) * 26, Vector2(x + 14, g - 66))
 	if T > 4.2 and T < 5.7:
-		_talk(Vector2(minf(hx - 60, v.x - 190), 58), "SQUIT! QUA SOTTO COMANNO IO!", (T - 4.2) * 30, Vector2(hx - 60, 118))
+		_talk(Vector2(hx, 34), "SQUIT! QUA SOTTO COMANNO IO!", (T - 4.2) * 30, Vector2(hx + 4, 80))
 	var pt := Art.t("parts")
 	for p in parts:
 		var s := scr(p[0])
@@ -942,7 +1062,7 @@ func _draw_intro() -> void:
 		c.draw_rect(Rect2(-20, v.y * 0.5 - 40, v.x + 40, 4), Color("7cc4f0")); c.draw_rect(Rect2(-20, v.y * 0.5 + 30, v.x + 40, 4), Color.WHITE)
 		c.draw_set_transform(Vector2(v.x / 2, v.y * 0.5 + 8), 0, Vector2(k, k))
 		for q in 2:
-			var tx: String = ["ER TOPO LAZIALE", "RE DELLE FOGNE, LADRO DE FORMAGGIO"][q]
+			var tx: String = ["ER TOPO LAZIALE", "RE DELLE FOGNE, TERRORE DE ROMA"][q]
 			var fz: int = [26, 9][q]
 			c.draw_string_outline(Art.title, Vector2(-300, [0, 17][q]), tx, HORIZONTAL_ALIGNMENT_CENTER, 600, fz, 8, Color("1a0510"))
 			c.draw_string(Art.title, Vector2(-300, [0, 17][q]), tx, HORIZONTAL_ALIGNMENT_CENTER, 600, fz, [Color("7cc4f0"), Color.WHITE][q])
@@ -969,6 +1089,8 @@ func _draw_world() -> void:
 	var right := left + v.x / TS + 4.0
 	var g := gy()
 	var gt := Art.t("ground%d" % theme)
+	if rat and boss_on():
+		_draw_rat(b, pulse)
 	# terreno con buche
 	var a := -20.0
 	for p in lv.pits:
@@ -1008,8 +1130,6 @@ func _draw_world() -> void:
 		c.draw_string_outline(Art.title, tp, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color("1a0510"))
 		c.draw_string(Art.title, tp, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffe066"))
 		info_l.text = ""
-	if boss_on() and rat:
-		_draw_boss(b, pulse)
 	# oggetti
 	var j := sim.lo
 	while j > 0 and lv.objs[j - 1].x + lv.objs[j - 1].w > left:
@@ -1043,13 +1163,12 @@ func _draw_world() -> void:
 				c.draw_texture(sw, Vector2(-24, -24))
 				c.draw_set_transform(Vector2.ZERO)
 			Sim.BALL:
+				if rat:
+					continue             # i pugni li disegna _draw_fists
 				var p := scr(Sim.obj_pos(o, b))
 				if p.x < v.x + 30 and p.x > -30 and (not boss_on() or p.x < boss_pos().x - 20):
-					if rat and o.a >= 4.0 and o.y < 0.7:      # topini a tutta velocita'
-						c.draw_texture_rect_region(Art.t("minirat"), Rect2(p + Vector2(-22, -19 - 3 * absf(sin(b * TAU))), Vector2(44, 32)), Rect2((int(b * 8) % 2) * 44, 0, 44, 32))
-						continue
 					c.draw_set_transform(p, -b * 5, Vector2(0.95, 0.95))
-					c.draw_texture(Art.t("cheese" if rat else "ball"), Vector2(-17, -17))
+					c.draw_texture(Art.t("ball"), Vector2(-17, -17))
 					c.draw_set_transform(Vector2.ZERO)
 			Sim.PAD:
 				var sq := 1.0 + (0.8 * exp(-(b - o.used_at) * 5) if o.used else pulse * 0.25)
@@ -1098,13 +1217,15 @@ func _draw_world() -> void:
 	if boss_on() and rat:
 		var lw := 220.0
 		var f := float(lv.hp - sim.kicks) / lv.hp
-		c.draw_rect(Rect2(v.x / 2 - lw / 2 - 3, 68, lw + 6, 14), Color("14060e"))
-		c.draw_rect(Rect2(v.x / 2 - lw / 2, 71, lw * f, 8), Color("7cc4f0") if f > 0.34 else Color("ff5a4a"))
-		c.draw_rect(Rect2(v.x / 2 - lw / 2, 71, lw * f, 3), Color(1, 1, 1, 0.45))
+		c.draw_rect(Rect2(v.x / 2 - lw / 2 - 3, v.y - 22, lw + 6, 14), Color("14060e"))
+		c.draw_rect(Rect2(v.x / 2 - lw / 2, v.y - 19, lw * f, 8), Color("7cc4f0") if f > 0.34 else Color("ff5a4a"))
+		c.draw_rect(Rect2(v.x / 2 - lw / 2, v.y - 19, lw * f, 3), Color(1, 1, 1, 0.45))
 	if boss_on() and not rat:
 		for q in lv.hp:      # energia: un pallone per ogni colpo
 			c.draw_texture_rect_region(Art.t("parts"), Rect2(v.x / 2 - lv.hp * 9 + q * 18, 68, 16, 16), Rect2(24, 0, 12, 12), Color.WHITE if q < lv.hp - sim.kicks else Color(0.3, 0.1, 0.2, 0.6))
 		_draw_boss(b, pulse)
+	if rat:
+		_draw_fists(b)
 	for q in shots:
 		var p: Vector2 = q.p.lerp(boss_pos(), q.t) - Vector2(0, sin(q.t * PI) * 50)
 		c.draw_set_transform(p, q.t * 14)

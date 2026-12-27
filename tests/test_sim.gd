@@ -10,14 +10,14 @@ func _init() -> void:
 	var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	var bad := 0
 	var lists := []
-	for l in j.levels: lists.append([l.id, l.bars, l.bpm])
+	for l in j.levels: lists.append([l.id, l.bars, l.bpm, l.get("boss", "") == "rat"])
 	for d in j.drills: lists.append(["drill " + d.name, d.bars, 112])
 	for tier in j.survival:
 		for c in tier:
 			for sp in ["<4", ">5", ">6"]:
 				lists.append(["chunk %s %s" % [c, sp], ["....", sp, c, c, "....", "...."], 140])
 	for e in lists:
-		var l := LevelData.from_bars(e[1])
+		var l := LevelData.from_bars(e[1], e.size() > 3 and e[3])
 		var s := run(l, 0.0)
 		if not s.won:
 			bad += 1

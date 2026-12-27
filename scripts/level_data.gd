@@ -17,12 +17,15 @@ var cb := 0.0                          # cursore: battito
 var cx := 0.0                          # cursore: x
 var v := 4.0
 var hp := 0
+var rat := false        # i palloni del boss diventano pugni
+var punch := 0
 
 const GH := 7.0
 const FH := 8.0
 
-static func from_bars(bars: Array) -> LevelData:
+static func from_bars(bars: Array, is_rat := false) -> LevelData:
 	var l := LevelData.new()
+	l.rat = is_rat
 	l.speeds.append(Vector3(0, 0, 4))
 	for t in bars:
 		l.add(t)
@@ -87,9 +90,16 @@ func saw(bo: float, y: float, a: float) -> void:
 	var o := _o(Sim.SAW, bo, y)
 	o.a = a; o.bm = cb + bo
 
+var balls_air := false
 func ball(bo: float, y := 0.5, vel := 3.0) -> void:
 	var o := _o(Sim.BALL, bo, y)
 	o.a = vel; o.bm = cb + bo
+	if rat:
+		o.k = "slam" if punch % 3 != 2 or y > 1.0 or balls_air else "hook"
+		o.i = punch
+		if o.k == "hook":
+			o.a = 3.5
+		punch += 1
 
 func orb(bo: float, y: float, boss := false, t := Sim.ORB) -> void:
 	var o := _o(t, bo, y)
@@ -252,7 +262,9 @@ func _fly(t: String) -> void:
 		var b := q + 1.0
 		path.append(Vector2(cb + b, y))
 		if balls:
+			balls_air = true
 			ball(b, y - 2.1, 2.0); ball(b, y + 2.1, 2.0)
+			balls_air = false
 		else:
 			var hw := 0.5 / v
 			if y - gap * 0.5 > 0.05:

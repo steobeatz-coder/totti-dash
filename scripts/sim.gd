@@ -27,6 +27,7 @@ class Obj:
 	var inv := false
 	var boss := false
 	var used := false
+	var i := 0             # numero del pugno (braccio destro/sinistro)
 	var gone := false       # distrutto da un pallone (non colpisce piu')
 	var seen_gone := false  # l'esplosione si e' gia' vista
 	var used_at := -99.0
@@ -97,6 +98,13 @@ func over_pit() -> bool:
 static func obj_pos(o: Obj, b: float) -> Vector2:
 	if o.t == SAW:
 		return Vector2(o.x, o.y + o.a * (1.0 - cos(PI * (b - o.bm))) * 0.5)
+	if o.t == BALL and o.k == "slam":        # pugno: cala dall'alto, resta a terra, si rialza
+		var z := 0.0
+		if b < o.bm - 1.0:
+			z = clampf((o.bm - 1.0 - b) / 0.3, 0.0, 1.0)
+		elif b > o.bm + 0.4:
+			z = clampf((b - o.bm - 0.4) / 0.35, 0.0, 1.0)
+		return Vector2(o.x, o.y + z * z * 9.0)
 	if o.t == BALL:
 		return Vector2(o.x - o.a * (b - o.bm), o.y)
 	return Vector2(o.x, o.y)
@@ -239,7 +247,7 @@ func step(hold: bool) -> void:
 				if absf(p.x - px) < 1.2:
 					var dx: float = max(absf(p.x - px) - 0.34, 0.0)
 					var dy: float = max(absf(p.y - y) - 0.42, 0.0)
-					var r := 0.55 if o.t == SAW else 0.42
+					var r := 0.55 if o.t == SAW or o.k != "" else 0.42
 					if dx * dx + dy * dy < r * r:
 						die("lama" if o.t == SAW else "pallone")
 			PAD:

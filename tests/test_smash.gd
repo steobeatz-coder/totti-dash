@@ -6,7 +6,7 @@ func _init() -> void:
 	for l in j.levels:
 		for n in [3, 15]:
 			for at in range(2, 230, 7):
-				var s := Sim.new(LevelData.from_bars(l.bars))
+				var s := Sim.new(LevelData.from_bars(l.bars, l.get("boss", "") == "rat"))
 				var done := false
 				while not s.dead and not s.won:
 					if not done and s.beat >= at:
