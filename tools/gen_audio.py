@@ -227,5 +227,6 @@ if __name__=='__main__':
     which=sys.argv[1:] or list(S)+['sfx']
     for k in which:
         if k=='sfx':sfx();continue
+        if k=='l10':continue     # la fa gen_boss.py
         p=S[k];M=song(k,p.get('bpm') or lv[k]['bpm'],p.get('struct') or lv[k]['struct'])
         save(M,f'{OUT}/music/{k}.ogg');print(k,round(len(M)/SR,1),'s')
