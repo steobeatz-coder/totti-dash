@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpjjpand7jqdi"
-path="res://.godot/imported/totti_portiere.png-2ef9ef1e3eba99e3df6056b88e0dd1ac.ctex"
+uid="uid://cy0ds25u2c232"
+path="res://.godot/imported/totti_fantasma.png-bd939d01626cb6aaaad568c97aa8f888.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/totti_portiere.png"
-dest_files=["res://.godot/imported/totti_portiere.png-2ef9ef1e3eba99e3df6056b88e0dd1ac.ctex"]
+source_file="res://assets/sprites/totti_fantasma.png"
+dest_files=["res://.godot/imported/totti_fantasma.png-bd939d01626cb6aaaad568c97aa8f888.ctex"]
 
 [params]
 

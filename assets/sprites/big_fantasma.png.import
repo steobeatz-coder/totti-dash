@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dav52bmeftj78"
-path="res://.godot/imported/big_derat.png-64b780144d6afffa8e748bf62b883e14.ctex"
+uid="uid://c10u0qfpwpbvs"
+path="res://.godot/imported/big_fantasma.png-5ee9ab4d96fdc3f40448228c18f4a309.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/big_derat.png"
-dest_files=["res://.godot/imported/big_derat.png-64b780144d6afffa8e748bf62b883e14.ctex"]
+source_file="res://assets/sprites/big_fantasma.png"
+dest_files=["res://.godot/imported/big_fantasma.png-5ee9ab4d96fdc3f40448228c18f4a309.ctex"]
 
 [params]
 

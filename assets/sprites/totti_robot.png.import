@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://syoeikdus40o"
-path="res://.godot/imported/totti_notturna.png-9d30503b5d389e25d8b7088adb14f975.ctex"
+uid="uid://bkla3mviabjbp"
+path="res://.godot/imported/totti_robot.png-deb2620df3fa72783830aacc760c8184.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/totti_notturna.png"
-dest_files=["res://.godot/imported/totti_notturna.png-9d30503b5d389e25d8b7088adb14f975.ctex"]
+source_file="res://assets/sprites/totti_robot.png"
+dest_files=["res://.godot/imported/totti_robot.png-deb2620df3fa72783830aacc760c8184.ctex"]
 
 [params]
 

@@ -343,7 +343,7 @@ func _drills() -> void:
 # ------------------------------------------------------------ SPOGLIATOIO
 func _looks() -> void:
 	var v := vs()
-	var names := ["MAGLIE", "SCIE", "EFFETTI", "SALTI"]
+	var names := ["SKIN", "SCIE", "EFFETTI", "SALTI"]
 	var x := v.x / 2 - 186.0
 	for q in 4:
 		UI.button(root, names[q], Rect2(x + q * 94, 12, 88, 36), func(): cat = CATS[q]; show_page("looks"), 8, cat == CATS[q])

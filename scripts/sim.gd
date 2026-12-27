@@ -11,9 +11,10 @@ const DT_V := 12.8               # raddoppio: h=1.6, T=0.5
 const DT_G := 51.2
 const FLY_A := 11.0
 const FLY_VMAX := 4.6
+const CAVE_Y := -1.6             # pavimento dei passaggi sotterranei
 const ROLL_G := 40.0             # modalita' palla: la gravita' si inverte in mezzo battito
 
-enum {SPIKE, BLOCK, PAD, ORB, GORB, SAW, BALL, PORTAL, ROPE}
+enum {SPIKE, BLOCK, PAD, ORB, GORB, SAW, BALL, PORTAL, ROPE, EGG}
 
 class Obj:
 	var t := 0
@@ -121,7 +122,7 @@ func smash(n: int) -> Array:
 	var last: Obj = null
 	for q in range(lo, lv.objs.size()):
 		var o := lv.objs[q]
-		if o.gone or not o.t in [SPIKE, BLOCK, SAW, BALL] or o.x + o.w < px + 0.8:
+		if o.gone or o.k in ["fake", "safe"] or not o.t in [SPIKE, BLOCK, SAW, BALL] or o.x + o.w < px + 0.8:
 			continue
 		var same := last != null and ((o.t == SPIKE and last.t == SPIKE and o.inv == last.inv and o.x - last.x < 1.1) or (o.t == BLOCK and last.t == BLOCK and absf(o.x - last.x) < 0.05))
 		if not same:
@@ -194,6 +195,9 @@ func step(hold: bool) -> void:
 					_land(0.5)
 				elif y - 0.5 <= -0.35:
 					die("buca")
+			elif lv.in_cave(px):        # sotto Roma: un pavimento segreto
+				if y - 0.5 <= CAVE_Y and vy <= 0.0:
+					_land(CAVE_Y + 0.5)
 			elif y < -1.2:
 				die("buca")
 	else:
@@ -238,7 +242,7 @@ func step(hold: bool) -> void:
 					if px + 0.3 > o.x and px - 0.3 < o.x + o.w and y + 0.28 > o.y and y - 0.28 < top:
 						die("muro")
 			SPIKE:
-				if absf(o.x - px) < 0.52:
+				if o.k != "fake" and absf(o.x - px) < 0.52:
 					var y0 := o.y - 0.7 if o.inv else o.y
 					if y + 0.42 > y0 and y - 0.42 < y0 + 0.7:
 						die("spina")
@@ -260,6 +264,10 @@ func step(hold: bool) -> void:
 				if not o.used and absf(o.x - px) < 1.0 and absf(o.y - y) < 1.25:
 					if orb == null or absf(orb.x - px) > absf(o.x - px):
 						orb = o
+			EGG:
+				if not o.used and absf(o.x - px) < 0.75 and absf(o.y - y) < 0.95:
+					o.used = true; o.used_at = beat
+					events.append("egg:" + o.k)
 			ROPE:
 				if not o.used and rope == null and not grounded:
 					var e := rope_end(o, beat)

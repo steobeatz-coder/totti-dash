@@ -5,7 +5,7 @@ var path := "user://totti_dash.cfg"
 var d := {}
 
 const DEF := {
-	best = {}, practice = {}, done = {}, attempts = {}, jumps = 0, deaths = 0, survival = [], secret = false, dlc = false, custom = [], ver = 1, last = 0, seen = [],
+	best = {}, practice = {}, done = {}, attempts = {}, jumps = 0, deaths = 0, survival = [], secret = false, dlc = false, custom = [], eggs = {}, ver = 1, last = 0, seen = [],
 	skin = 0, trail = 0, part = 0, anim = 0,
 	music = 0.8, sfx = 0.9, offset = 0, shake = true, lowfx = false, vibra = true}
 
@@ -76,6 +76,7 @@ func ok(c: Array) -> bool:
 		"jumps": return d.jumps >= c[1]
 		"surv": return survival_best() >= c[1]
 		"secret": return d.secret
+		"egg": return d.eggs.has(c[1])
 	return false
 
 func new_unlocks() -> Array:

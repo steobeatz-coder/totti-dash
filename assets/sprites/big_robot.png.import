@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drcbombu3uwm"
-path="res://.godot/imported/totti_trasferta.png-f611a46633d43701c64f48bb0e370f18.ctex"
+uid="uid://dtlmsy1so5iin"
+path="res://.godot/imported/big_robot.png-b242ebcdcd52bc968156317e2be7ed7a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/totti_trasferta.png"
-dest_files=["res://.godot/imported/totti_trasferta.png-f611a46633d43701c64f48bb0e370f18.ctex"]
+source_file="res://assets/sprites/big_robot.png"
+dest_files=["res://.godot/imported/big_robot.png-b242ebcdcd52bc968156317e2be7ed7a.ctex"]
 
 [params]
 

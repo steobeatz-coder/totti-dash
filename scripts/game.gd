@@ -52,7 +52,10 @@ var new_best := false
 var boss_hit := 9.0
 var boss_dead := 0.0
 var shots: Array = []        # palloni d'oro verso il boss
+var snack_got := false
 var skin := {}
+var cube_a := 0.0
+var cube_b := 0.0
 var trail := {}
 var part := {}
 var anim := {}
@@ -526,12 +529,51 @@ func _event(e: String) -> void:
 			hist.clear()
 		"die": _die()
 		"win": _win()
+	if e.begins_with("egg:"):
+		found_egg(e.substr(4))
 	if e.begins_with("portal:"):
 		Snd.play("portal")
 		var k := e.substr(7)
 		flash_c = {"grav": Color("ffd93c"), "norm": Color("3c9bff"), "fly": Color("ff9f1c"), "run": Color("4fe07a"), "dt": Color("ff4fc3"), "dj": Color("58f08a"), "fast": Color("ff5a2a"), "ball": Color("ff5a5a"), "spider": Color("b45aff")}.get(k, Color.WHITE)
 		flash = 0.35
 		_emit(p, 14, 1, flash_c, 6.0)
+
+## Segreto trovato: la skin si sblocca subito, anche se poi si muore.
+func found_egg(id: String) -> void:
+	var fresh: bool = not Save.d.eggs.has(id)
+	var p := Vector2(sim.px, sim.y)
+	for q in 3:
+		_emit(p, 12, [1, 6, part.i][q], [Color("ffd93c"), Color.WHITE, Color("ff9f1c")][q], 7.0)
+	Snd.play("unlock" if fresh else "check")
+	if not fresh:
+		return
+	flash = 0.45; flash_c = Color("ffd93c")
+	Save.d.eggs[id] = true
+	Save.d.seen.append("skin" + id)
+	Save.save_all()
+	var nm := id
+	for e in Looks.ALL.skin:
+		if e.id == id:
+			nm = e.n
+	toast(id, nm)
+
+func toast(id: String, nm: String) -> void:
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.position = Vector2(vs().x / 2 - 150, -80)
+	hud.add_child(box)
+	UI.panel(box, Rect2(0, 0, 300, 62)).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pic := Control.new()
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(pic)
+	pic.draw.connect(func(): pic.draw_texture_rect_region(Art.t("big_" + id), Rect2(8, 3, 56, 56), Rect2(0, 0, 144, 144)))
+	UI.label(box, "SEGRETO TROVATO! NUOVA SKIN:", Rect2(66, 10, 226, 16), 7, "ffffff", HORIZONTAL_ALIGNMENT_CENTER, true)
+	UI.label(box, nm, Rect2(66, 28, 226, 24), 13, "ffe066", HORIZONTAL_ALIGNMENT_CENTER, true)
+	var tw := box.create_tween()
+	tw.tween_property(box, "position:y", 46.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.6)
+	tw.tween_property(box, "position:y", -90.0, 0.3)
+	tw.tween_callback(box.queue_free)
 
 func _die() -> void:
 	state = "dead"
@@ -694,6 +736,8 @@ func _input(e: InputEvent) -> void:      # prima della GUI: minima latenza
 
 func _handle(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
+		if e.pressed and _snack_tap(e.position):
+			return
 		if e.pressed and not on_button(e.position):
 			touches[e.index] = true
 			_down()
@@ -702,6 +746,8 @@ func _handle(e: InputEvent) -> void:
 			if touches.is_empty():
 				hold = false
 	elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed and _snack_tap(e.position):
+			return
 		if e.pressed and not on_button(e.position):
 			_down()
 		elif not e.pressed:
@@ -717,6 +763,15 @@ func _handle(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_F: use_ball()
 		if e.keycode == KEY_G: use_super()
+
+func _snack_tap(p: Vector2) -> bool:
+	if state != "intro" or p.distance_to(snack()) > 38:
+		return false
+	if not snack_got:
+		snack_got = true
+		found_egg("suppli")
+		_emit(Vector2(sim.px + (snack().x - ox()) / TS, 0.5), 20, 4, Color.WHITE, 7.0)
+	return true
 
 func _down() -> void:
 	if state == "play":
@@ -939,6 +994,9 @@ func _draw_boss(b: float, pulse: float) -> void:
 	c.draw_set_transform(Vector2.ZERO)
 
 # ------------------------------------------------------------ cinematica: er topo esce dalla fogna
+func snack() -> Vector2:          # er suppli' caduto ar topo: toccalo!
+	return Vector2(vs().x - 44 - UI.inset(vs().x), gy() - 14)
+
 func _start_intro() -> void:
 	state = "intro"; intro_t = 0.0; intro_n = 0
 	hudc.visible = false
@@ -1034,6 +1092,10 @@ func _draw_intro() -> void:
 	if T > 3.65:
 		for sd in [-1, 1]:
 			c.draw_texture(Art.t("fist"), Vector2(hx + sd * 172 - 34, lerpf(g - 262, g - 44, minf(1.0, (T - 3.65) / 0.18))))
+	if not snack_got:
+		var sk := snack() + Vector2(0, -absf(sin(T * 6)) * 3)
+		c.draw_texture_rect(Art.t("glow"), Rect2(sk - Vector2(24, 24), Vector2(48, 48)), false, Color(1, 0.7, 0.2, 0.25 + 0.2 * sin(T * 6)))
+		c.draw_texture_rect_region(Art.t("totti_suppli"), Rect2(sk - Vector2(20, 22), Vector2(38, 38)), Rect2(0, 0, 48, 48))
 	# Totti arriva di corsa e si ferma
 	var x := lerpf(-40, minf(ox(), hx - 230), clampf(T / 1.0, 0, 1))
 	var f := int(T * 14) % 6 if T < 1.0 else (6 if T > 3.2 and T < 3.6 else 14)
@@ -1103,6 +1165,13 @@ func _draw_world() -> void:
 		_ground(a, min(s0, v.x + 20), gt, true, g)
 		c.draw_rect(Rect2(s0, g + 6, s1 - s0, 80), Color(0.06, 0.0, 0.05, 0.92))
 		c.draw_rect(Rect2(s0, g + 34 - pulse * 4, s1 - s0, 60), Color(0.9, 0.15, 0.1, 0.35 + pulse * 0.25) if theme != 9 else Color(0.45, 0.85, 0.15, 0.6 + pulse * 0.25))
+		if p in lv.caves:        # passaggio sotterraneo
+			var fy := g - Sim.CAVE_Y * TS
+			c.draw_rect(Rect2(s0, g, s1 - s0, 80), Color(0.10, 0.03, 0.05))
+			for q in range(int(s0 / 40) - 1, int(s1 / 40) + 1):
+				var lx := s0 + fposmod(q * 73.0, maxf(1.0, s1 - s0))
+				c.draw_rect(Rect2(lx, g + 12 + (q * 17) % 24, 12, 4), Color(0.22, 0.08, 0.08))
+			c.draw_rect(Rect2(s0, fy, s1 - s0, 60), Color(0.30, 0.10, 0.07)); c.draw_rect(Rect2(s0, fy, s1 - s0, 3), Color(1, 0.45, 0.1, 0.6 + pulse * 0.4))
 		c.draw_rect(Rect2(s0, g, 3, 80), acc.darkened(0.4)); c.draw_rect(Rect2(s1 - 3, g, 3, 80), acc.darkened(0.4))
 		a = s1
 	_ground(max(a, -20.0), v.x + 20, gt, true, g)
@@ -1155,6 +1224,10 @@ func _draw_world() -> void:
 			Sim.SPIKE:
 				var p := scr(Vector2(o.x, o.y))
 				var k := (1.0 + pulse * 0.07) * (0.6 + 0.4 * pop)
+				if o.k == "fake":        # la spina finta ogni tanto "salta" come un vecchio videogioco
+					if fposmod(b, 2.0) < 0.16:
+						p.x += 5
+						c.draw_texture(sp, p + Vector2(-26, -32), Color(0.2, 1, 0.5, 0.7))
 				c.draw_set_transform(p, 0, Vector2(1, -k if o.inv else k))
 				c.draw_texture(sp, Vector2(-18, -32))
 				c.draw_set_transform(Vector2.ZERO)
@@ -1182,6 +1255,18 @@ func _draw_world() -> void:
 				var tx := Art.t("gorb" if o.t == Sim.GORB else ("goldball" if o.boss else "orb"))
 				c.draw_set_transform(scr(Vector2(o.x, o.y)), b * 1.5, Vector2(k, k) * (1.25 if o.boss else 1.0))
 				c.draw_texture(tx, -tx.get_size() / 2)
+				c.draw_set_transform(Vector2.ZERO)
+			Sim.EGG:
+				if o.used and o.used_at > -50:
+					continue
+				var p := scr(Vector2(o.x, o.y)) + Vector2(0, sin(b * PI) * 3)
+				var have: bool = Save.d.eggs.has(o.k)
+				var in_spike: bool = o.k == "pixel"
+				var al := (0.35 if have else 1.0) * (0.0 if in_spike else 1.0)
+				c.draw_texture_rect(Art.t("glow"), Rect2(p - Vector2(30, 30), Vector2(60, 60)), false, Color(1, 0.8, 0.2, al * (0.3 + pulse * 0.3)))
+				var sx := cos(b * PI * 0.5)
+				c.draw_set_transform(p, 0, Vector2(sx if absf(sx) > 0.12 else 0.12, 1))
+				c.draw_texture(Art.t("segreto"), Vector2(-14, -14), Color(1, 1, 1, al))
 				c.draw_set_transform(Vector2.ZERO)
 			Sim.ROPE:
 				var on := sim.rope == o and state != "dead"
@@ -1360,6 +1445,20 @@ func _draw_player(b: float) -> void:
 			"flip": rot = min(spin, 1.0) * TAU * sim.grav
 			"spoon": rot = -sin(min(spin, 1.0) * PI) * 1.1 * sim.grav
 			"twist": s.x = cos(min(spin, 1.0) * TAU) * 0.96
+	if skin.id == "cubo" and state in ["play", "pause"]:      # il cubo rotola in aria e atterra sempre dritto
+		s = Vector2.ONE
+		if sim.grounded or sim.fly or sim.rope != null:
+			cube_a = lerpf(cube_a, roundf(cube_a / TAU) * TAU, 0.35)
+		else:
+			cube_a += clampf(b - cube_b, 0.0, 0.2) * TAU * sim.grav
+		rot = cube_a if not sim.fly else rot
+		if sim.grounded:
+			f = 0
+		cube_b = b
+	elif skin.id == "fantasma" and state == "play" and not sim.fly:      # il fantasma galleggia
+		p.y -= (3.0 + 2.5 * sin(b * PI)) * sim.grav
+	elif skin.id == "vulcano" and state == "play" and Engine.get_frames_drawn() % 5 == 0:
+		_emit(Vector2(sim.px - 0.3, sim.y + 0.5 * sim.grav), 1, 0, [Color("ff7a1a"), Color("ffd24a")][randi() % 2], 1.6)
 	if absf(s.x) < 0.08:
 		s.x = 0.08
 	s.y *= sim.grav if state in ["play", "pause"] else 1

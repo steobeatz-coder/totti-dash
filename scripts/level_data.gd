@@ -9,6 +9,7 @@ var zones: Array[Vector3] = []         # x0, x1, altezza soffitto
 var speeds: Array[Vector3] = []        # battito, x, caselle/battito
 var taps: Array[float] = []            # tocchi previsti (battiti)
 var path: Array[Vector2] = []          # battito, altezza (volo)
+var caves: Array[Vector2] = []         # buche con un passaggio segreto sotto
 var boss_from := -1.0
 var boss_to := -1.0
 var beats := 0.0
@@ -58,6 +59,12 @@ func fly_target(b: float) -> float:
 			var q := path[j]
 			return lerpf(p.y, q.y, smoothstep(0.0, 1.0, (b - p.x) / (q.x - p.x)))
 	return 1.5
+
+func in_cave(x: float) -> bool:
+	for c in caves:
+		if x > c.x and x < c.y:
+			return true
+	return false
 
 # ---- mattoncini
 func _o(t: int, bo: float, y: float) -> Sim.Obj:
@@ -191,6 +198,31 @@ func add(t: String) -> void:
 		adv(tot); return
 	if t.begins_with("F"):
 		_fly(t); return
+	if t[0] == "X":              # battute con un segreto: Xu Xf Xp Xd + ":" + premio
+		var id := t.substr(3)
+		match t[1]:
+			"u":                 # sfera che sembra inutile -> strada alta sopra il livello
+				tap([0, 3, 5]); spikes(0.5, 1); spikes(3.5, 1); spikes(5.5, 1)
+				orb(2.0, 2.7)
+				block(2.5, 5.4, 3.3, 0.5); objs[-1].k = "safe"
+				_o(Sim.EGG, 4.5, 4.8).k = id
+				adv(8)
+			"f":                 # spina finta: il premio e' dentro
+				tap([0, 2]); spikes(0.5, 1); spikes(2.5, 1); objs[-1].k = "fake"
+				_o(Sim.EGG, 2.5, 0.5).k = id
+				adv(4)
+			"p":                 # isolotti: chi cade trova un passaggio sotterraneo
+				tap([0, 1, 2, 3, 6]); pit(0.18, 3.82); caves.append(pits[-1])
+				for q in 3:
+					block(q + 0.82, q + 1.18, -0.5, 0.5); objs[-1].k = "safe"
+				_o(Sim.EGG, 2.0, Sim.CAVE_Y + 0.5).k = id
+				_o(Sim.PAD, 3.46, Sim.CAVE_Y)
+				spikes(6.5, 1)
+				adv(8)
+			"d":                 # doppio salto dove non serve: il premio e' in cielo
+				tap([0]); spikes(0.5, 1); portal(1.0, "dj"); _o(Sim.EGG, 2.5, 4.7).k = id; portal(3.4, "djoff")
+				adv(4)
+		return
 	match t:
 		"B":
 			tap([0, 2]); block(0.5, 1.4, 0, 1); spikes(2.5, 1)
@@ -256,6 +288,10 @@ func _fly(t: String) -> void:
 	zone(-0.2, n - 0.9, FH)
 	path.append(Vector2(cb, 0.5))
 	for q in c.size():
+		if c[q].begins_with("*"):    # premio fuori rotta: *altezza,nome
+			var eg := c[q].substr(1).split(",")
+			_o(Sim.EGG, q + 1.0, float(eg[0])).k = eg[1]
+			continue
 		if c[q] == "-":
 			continue
 		var y := float(c[q])

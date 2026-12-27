@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dr0s3j37eyl0q"
-path="res://.godot/imported/big_trasferta.png-56cefbfc4008780944be5eb09566d00c.ctex"
+uid="uid://dfou6lo8g4ob4"
+path="res://.godot/imported/big_vulcano.png-6215cd1efb0f9034d2afe04936646caf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/big_trasferta.png"
-dest_files=["res://.godot/imported/big_trasferta.png-56cefbfc4008780944be5eb09566d00c.ctex"]
+source_file="res://assets/sprites/big_vulcano.png"
+dest_files=["res://.godot/imported/big_vulcano.png-6215cd1efb0f9034d2afe04936646caf.ctex"]
 
 [params]
 

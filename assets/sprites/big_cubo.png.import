@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dpdqiwos22tba"
-path="res://.godot/imported/totti_azzurro.png-fa093f126953c81da2912ead2ef89d67.ctex"
+uid="uid://dyod727qsvle7"
+path="res://.godot/imported/big_cubo.png-d656b32f517e4da10fe8185d321e8552.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/totti_azzurro.png"
-dest_files=["res://.godot/imported/totti_azzurro.png-fa093f126953c81da2912ead2ef89d67.ctex"]
+source_file="res://assets/sprites/big_cubo.png"
+dest_files=["res://.godot/imported/big_cubo.png-d656b32f517e4da10fe8185d321e8552.ctex"]
 
 [params]
 

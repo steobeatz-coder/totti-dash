@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cq8nkbt1fhpro"
-path="res://.godot/imported/big_notturna.png-b369f5a051cf6f6c465405b874c2c0e5.ctex"
+uid="uid://ca8fsr487gkrp"
+path="res://.godot/imported/totti_suppli.png-26485cefa005a94976e13b58800e910e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/big_notturna.png"
-dest_files=["res://.godot/imported/big_notturna.png-b369f5a051cf6f6c465405b874c2c0e5.ctex"]
+source_file="res://assets/sprites/totti_suppli.png"
+dest_files=["res://.godot/imported/totti_suppli.png-26485cefa005a94976e13b58800e910e.ctex"]
 
 [params]
 

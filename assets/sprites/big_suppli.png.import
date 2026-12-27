@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://sg6n4ohsx61t"
-path="res://.godot/imported/big_portiere.png-ae63a22377013eceed7360853d82f268.ctex"
+uid="uid://3yhnawoo1b00"
+path="res://.godot/imported/big_suppli.png-71988364a71cd85d4f12c32f02a98159.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/big_portiere.png"
-dest_files=["res://.godot/imported/big_portiere.png-ae63a22377013eceed7360853d82f268.ctex"]
+source_file="res://assets/sprites/big_suppli.png"
+dest_files=["res://.godot/imported/big_suppli.png-71988364a71cd85d4f12c32f02a98159.ctex"]
 
 [params]
 

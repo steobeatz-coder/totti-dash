@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cvsm01qw5avl"
-path="res://.godot/imported/big_retro.png-448357a481832bd7ac805d88f16f3c76.ctex"
+uid="uid://ivbmkoctndbg"
+path="res://.godot/imported/totti_cubo.png-29eca56c967bba53572ce7ee0da3efd7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/big_retro.png"
-dest_files=["res://.godot/imported/big_retro.png-448357a481832bd7ac805d88f16f3c76.ctex"]
+source_file="res://assets/sprites/totti_cubo.png"
+dest_files=["res://.godot/imported/totti_cubo.png-29eca56c967bba53572ce7ee0da3efd7.ctex"]
 
 [params]
 
