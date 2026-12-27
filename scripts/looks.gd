@@ -15,6 +15,7 @@ const ALL := {
 		{id = "oro", n = "TUTTO D'ORO", c = ["lvl", "l8"], u = "Completa TOTTI DASH 2027"},
 		{id = "spaziale", n = "ER MARZIANO", c = ["secret"], u = "Easter egg: insisti cor Capitano ner menu..."},
 		{id = "ragno", n = "RAGNO DE ROMA", c = ["lvl", "l9"], u = "Completa ER RAGNO"},
+		{id = "derat", n = "DERATTIZZATORE", c = ["lvl", "l10"], u = "Completa ER TOPO LAZIALE"},
 	],
 	trail = [
 		{id = "gr", n = "GIALLOROSSA", c = ["free"], u = "", col = ["f7b41c", "c81e33"]},

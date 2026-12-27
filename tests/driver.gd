@@ -123,7 +123,7 @@ func run() -> void:
 	# tutti i livelli
 	Game.sync = false
 	Engine.time_scale = 5.0
-	for l in 9:
+	for l in 10:
 		m.busy = false
 		m.play("level", l)
 		await wait(0.9)
@@ -137,9 +137,10 @@ func run() -> void:
 				await shot("l%d_%d" % [l + 1, n]); n += 1
 		chk("livello %d completato al 100%% (%s)" % [l + 1, g.sim.killer], g.state == "win" and Save.best(g.info.id) == 100)
 		await wait(0.12); await shot("win%d" % (l + 1))
-		if l == 8: chk("boss sconfitto 10/10", g.sim.kicks == 10)
+		if l == 9: chk("boss sconfitto 10/10", g.sim.kicks == 10)
+		if l == 8: chk("topo sconfitto %d/%d" % [g.sim.kicks, g.lv.hp], g.sim.kicks == g.lv.hp)
 		await wait(0.8)
-		if l in [0, 7, 8]: await shot("panel%d" % (l + 1))
+		if l in [0, 8, 9]: await shot("panel%d" % (l + 1))
 	# pratica
 	Engine.time_scale = 3.0
 	m.busy = false
@@ -183,7 +184,7 @@ func run() -> void:
 	# salvataggio su disco
 	Engine.time_scale = 1.0
 	Save.d.skin = 3; Save.save_all(); Save.d = {}; Save.load_all()
-	chk("salvataggi: livelli, record, skin", Save.d.done.size() == 9 and Save.survival_best() >= 2500 and Save.d.skin == 3 and Save.ok(["lvl", "l3"]))
+	chk("salvataggi: livelli, record, skin", Save.d.done.size() == 10 and Save.survival_best() >= 2500 and Save.d.skin == 3 and Save.ok(["lvl", "l3"]))
 	m.busy = false; m.menu("looks"); await wait(1.0); await shot("looks2")
 	for c in ["trail", "part", "anim"]:
 		m.screen.cat = c; m.screen.show_page("looks"); await wait(0.1); await shot("looks_" + c)

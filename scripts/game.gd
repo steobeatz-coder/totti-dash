@@ -69,6 +69,11 @@ var kicks: Array = []        # palloni in volo
 var charge := 0.0
 var charge_done := false
 const CHARGE_T := 2.6
+var rat := false             # boss: er topo laziale
+var intro_t := 0.0
+var intro_n := 0
+var skip_b: Button
+const INTRO_T := 7.6
 
 static func load_data() -> Dictionary:
 	if data.is_empty():
@@ -92,6 +97,7 @@ func _ready() -> void:
 			info = data.levels[idx]
 			bpm = info.bpm; music = info.music; theme = int(info.theme)
 			Save.d.last = idx
+	rat = info.get("boss", "") == "rat"
 	bdrop.theme = str(theme)
 	add_child(bdrop)
 	world.draw.connect(_draw_world)
@@ -117,6 +123,8 @@ func _ready() -> void:
 		_pw_show()
 	_layout()
 	restart(true)
+	if info.has("cine") and mode in ["level", "practice"] and not bot:
+		_start_intro()
 
 func vs() -> Vector2:
 	return get_viewport().get_visible_rect().size
@@ -203,6 +211,9 @@ func restart(first := false) -> void:
 	pending_cp = null
 	cp_mark = int((b0 + 2.12) / (16 if mode == "practice" else 4)) if not cps.is_empty() else 0
 	state = "play"
+	hudc.visible = true
+	if skip_b:
+		skip_b.queue_free(); skip_b = null
 	hist.clear(); parts.clear(); shots.clear()
 	new_best = false; boss_dead = 0.0; boss_hit = 9.0; spin = 0.0; dead_t = 0.0
 	joke_l.text = ""
@@ -256,6 +267,8 @@ func _process(dt: float) -> void:
 		return
 	if state == "charge":
 		_charge(dt)
+	if state == "intro":
+		_intro(dt)
 	if state in ["play", "win"]:
 		_clock(dt)
 	if state == "play":
@@ -337,7 +350,7 @@ func _tick(dt: float) -> void:
 	if sim.fly and int(sim.beat * 16) % 2 == 0 and hold:
 		_emit(Vector2(sim.px - 0.7, sim.y - 0.4), 1, 0, Color("ffd257"), 2.0)
 	if lv.hp > 0 and sim.beat >= lv.boss_from and (sim.beat < lv.boss_to):
-		boss_l.text = "PALLONE SUPREMO"
+		boss_l.text = "ER TOPO LAZIALE" if rat else "PALLONE SUPREMO"
 	else:
 		boss_l.text = ""
 
@@ -535,7 +548,7 @@ func _die() -> void:
 		joke_l.text = "TRANQUILLO, E' ALLENAMENTO!"
 	else:
 		new_best = Save.report(info.id, pc, mode == "practice")
-		joke_l.text = Jokes.death(sim.killer, pc, attempt) + ("\nNUOVO RECORD %d%%" % pc if new_best and pc > 0 else "")
+		joke_l.text = Jokes.death("topo" if rat and sim.killer in ["pallone", "buca"] else sim.killer, pc, attempt) + ("\nNUOVO RECORD %d%%" % pc if new_best and pc > 0 else "")
 		var got := _count_death()
 		if got != "":
 			joke_l.text = got + "\n" + joke_l.text.split("\n")[0]
@@ -583,7 +596,7 @@ func _win() -> void:
 	if Demo.on and mode == "level" and Demo.next(idx) < 0:
 		ti = "DEMO FINITA!"
 		sub = "Il gioco completo esce il 30 dicembre su itch.io"
-		extra = "9 livelli, il boss, er ragno, le corde, la sopravvivenza..."
+		extra = "10 livelli, due boss, er ragno, le corde, la sopravvivenza..."
 	_end_panel(ti, sub, extra, true)
 
 func _end_panel(title: String, sub: String, extra: String, won: bool) -> void:
@@ -602,7 +615,7 @@ func _end_panel(title: String, sub: String, extra: String, won: bool) -> void:
 	if won and mode == "level" and Demo.on:
 		if Demo.next(idx) > 0:
 			UI.button(overlay, "PROSSIMO", Rect2(x + 158, y + 152, 124, 42), func(): main.play("level", Demo.next(idx)), 10, true)
-	elif won and mode == "level" and idx < 8:
+	elif won and mode == "level" and idx < 9:
 		UI.button(overlay, "PROSSIMO", Rect2(x + 158, y + 152, 124, 42), func(): main.play("level", idx + 1), 10, true)
 	UI.button(overlay, "MENU", Rect2(x + 296, y + 152, 124, 42), leave)
 	overlay.scale = Vector2(0.9, 0.9); overlay.pivot_offset = v / 2
@@ -656,6 +669,7 @@ func back() -> void:
 	match state:
 		"play": pause()
 		"pause": resume()
+		"intro": _end_intro()
 		"over", "win": leave()
 
 func app_paused() -> void:
@@ -701,6 +715,8 @@ func _down() -> void:
 		sim.press()
 	elif state == "dead" and dead_t > 0.25 and mode != "survival":
 		restart()
+	elif state == "intro" and intro_t > 0.5:
+		_end_intro()
 
 # ------------------------------------------------------------ effetti
 func _emit(p: Vector2, n: int, ix: int, col: Color, sp: float) -> void:
@@ -738,11 +754,11 @@ func _fx(dt: float) -> void:
 			Snd.play("boom" if sim.kicks >= lv.hp and shots.is_empty() else "kick", 1.0 if sim.kicks >= lv.hp else 0.7)
 			if sim.kicks >= lv.hp and boss_dead == 0.0:
 				boss_dead = 0.001
-				joke_l.text = "PALLONE SUPREMO SGONFIATO!"
+				joke_l.text = "TOPO ELIMINATO! FORMAGGIO PE' TUTTI!" if rat else "PALLONE SUPREMO SGONFIATO!"
 		k -= 1
 	if boss_dead > 0:
 		boss_dead += dt
-		if boss_dead > 1.8 and state == "play" and joke_l.text.begins_with("PALLONE"):
+		if boss_dead > 1.8 and state == "play" and (joke_l.text.begins_with("PALLONE") or joke_l.text.begins_with("TOPO")):
 			joke_l.text = ""
 
 # ------------------------------------------------------------ disegno
@@ -761,6 +777,10 @@ func boss_pos() -> Vector2:
 	var b := beat_now()
 	var k: float = clamp((b - lv.boss_from) / 4.0, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 3)
+	if rat:                      # corre a terra, salta a tempo e ogni tanto si lancia avanti
+		var hit := 40.0 * maxf(0.0, 1.0 - boss_hit / 0.5)
+		var rage := 1.0 if sim.kicks > lv.hp * 0.66 else 0.0
+		return Vector2(vs().x + 110 - 186 * k + hit + sin(b * PI * 0.25) * 10, gy() - 74 - absf(sin(b * PI)) * (12 + 14 * rage) - hit * 0.6)
 	return Vector2(vs().x + 90 - 170 * k, gy() - 130 + sin(b * PI * 0.5) * 34 - (absf(sin(b * PI)) * 8))
 
 func boss_on() -> bool:
@@ -783,8 +803,158 @@ func _ground(x0: float, x1: float, tex: Texture2D, up: bool, y: float) -> void:
 		x += w
 		off = 0.0
 
+func _draw_boss(b: float, pulse: float) -> void:
+	var c := world
+	var X := _vx()
+	var g := gy()
+	var p := boss_pos()
+	var ph := 0
+	if boss_hit < 0.45 or boss_dead > 0:
+		ph = 1
+	elif fposmod(b, 2.0) < 0.6:
+		ph = 2
+	var s := (0.95 if rat else 1.0) + pulse * 0.05
+	var rot := sin(b * PI * 0.5) * (0.05 if rat else 0.12)
+	if boss_dead > 0:
+		s = 1.0 + boss_dead * 0.35 + sin(boss_dead * 40) * 0.06
+		rot = boss_dead * 5
+		p += Vector2(-boss_dead * 60, -sin(boss_dead * PI) * 60)
+		if int(boss_dead * 60) % 5 == 0:
+			_emit(Vector2(X + (p.x - ox()) / TS, (g - p.y) / TS), 6, [1, 2, 4][randi() % 3], Color.WHITE, 9.0)
+	c.draw_set_transform(p, rot, Vector2(s, s))
+	c.draw_texture(Art.t(("rat%d" if rat else "boss%d") % ph), Vector2(-88, -94) if rat else Vector2(-82, -82))
+	c.draw_set_transform(Vector2.ZERO)
+
+# ------------------------------------------------------------ cinematica: er topo esce dalla fogna
+func _start_intro() -> void:
+	state = "intro"; intro_t = 0.0; intro_n = 0
+	hudc.visible = false
+	Snd.stop()
+	skip_b = UI.button(hud, "SALTA >>", Rect2(vs().x - 124 - UI.inset(vs().x), 10, 104, 34), _end_intro, 9)
+
+func _end_intro() -> void:
+	if state != "intro":
+		return
+	attempt -= 1
+	Save.d.attempts[info.id] = int(Save.d.attempts.get(info.id, 1)) - 1
+	flash = 0.9; flash_c = Color("8ae04a")
+	restart()
+
+func _intro(dt: float) -> void:
+	var was := intro_t
+	intro_t += dt
+	var at := func(x: float) -> bool: return was < x and intro_t >= x
+	var hole := Vector2(sim.px + (vs().x * 0.66 - ox()) / TS, 0.2)
+	if intro_t < 1.1 and int(intro_t * 5) != int(was * 5):
+		Snd.play("click", 0.6)
+	if at.call(1.35):
+		Snd.play("pad", 0.4)
+	for q in [1.9, 2.25, 2.55, 2.8, 3.0]:
+		if at.call(q):
+			Snd.play("kick", 0.55 + q * 0.1); shake = 0.25 + q * 0.12
+			_emit(hole, 6, 0, Color("8ae04a"), 4.0 + q)
+	if at.call(3.2):
+		Snd.play("boom"); Snd.play("death", 0.6)
+		shake = 1.8; flash = 0.7; flash_c = Color("8ae04a")
+		for q in 3:
+			_emit(hole + Vector2(q - 1, 0.5), 26, [0, 4, 0][q], [Color("8ae04a"), Color.WHITE, Color("4a7a2a")][q], 13.0)
+	if at.call(4.3) or at.call(4.55) or at.call(4.8) or at.call(5.05):
+		Snd.play("orb", randf_range(1.7, 2.3))
+	if at.call(5.6):
+		Snd.play("boom", 0.8); shake = 1.0; flash = 0.4; flash_c = Color.WHITE
+	if intro_t >= INTRO_T:
+		_end_intro()
+
+func _talk(p: Vector2, s: String, k: float, tip: Vector2) -> void:
+	var c := world
+	var n := clampi(int(k), 0, s.length())
+	if n <= 0:
+		return
+	var w := Art.title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 24
+	for q in 2:
+		var e := 3.0 if q == 0 else 0.0
+		var col := Color("1a0510") if q == 0 else Color.WHITE
+		c.draw_rect(Rect2(p.x - w / 2 - e, p.y - e, w + e * 2, 30 + e * 2), col)
+		c.draw_colored_polygon(PackedVector2Array([Vector2(tip.x - 10 - e, p.y + 29), Vector2(tip.x + 10 + e, p.y + 29), tip + Vector2(0, e * 1.6)]), col)
+	c.draw_string(Art.title, Vector2(p.x - w / 2 + 12, p.y + 20), s.left(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("a3172b"))
+
+func _draw_intro() -> void:
+	var c := world
+	var v := vs()
+	var g := gy()
+	var T := intro_t
+	c.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 7 if Save.d.shake and shake > 0 else Vector2.ZERO
+	var hx := v.x * 0.66
+	_ground(-20, hx - 70, Art.t("ground9"), true, g)
+	_ground(hx + 70, v.x + 20, Art.t("ground9"), true, g)
+	# topo che sale dal buco
+	var up := 0.0
+	if T > 3.2:
+		var u := (T - 3.2) / 0.75
+		up = minf(u, 1.0) * 190.0 + sin(clampf(u, 0, 1) * PI) * 70.0
+	var talk := T > 4.2 and T < 5.4
+	if T > 3.2:
+		var s := 1.05 + 0.03 * sin(T * 9)
+		c.draw_set_transform(Vector2(hx, g + 116 - up), sin(T * 5) * 0.04, Vector2(s, s))
+		c.draw_texture(Art.t("rat%d" % (2 if (talk and int(T * 9) % 2 == 0) or T < 3.9 else 0)), Vector2(-88, -94))
+		c.draw_set_transform(Vector2.ZERO)
+	# buco di melma davanti al topo
+	c.draw_rect(Rect2(hx - 70, g + 5, 140, 90), Color("0c1a0a"))
+	var lv_y := 26.0 - (6.0 * sin(T * 14) if T > 1.3 and T < 3.2 else 2.0 * sin(T * 3))
+	c.draw_rect(Rect2(hx - 70, g + lv_y, 140, 90), Color("5ab02a"))
+	c.draw_rect(Rect2(hx - 70, g + lv_y, 140, 5), Color("a8f05a"))
+	for q in 5:
+		var bu := fposmod(T * (0.8 + q * 0.13) + q * 0.37, 1.0)
+		c.draw_circle(Vector2(hx - 54 + q * 27, g + lv_y + 14 - bu * 14), 2 + 4 * bu, Color("a8f05a"))
+	c.draw_rect(Rect2(hx - 73, g, 4, 90), Color("8ae04a")); c.draw_rect(Rect2(hx + 69, g, 4, 90), Color("8ae04a"))
+	# occhi nel buio prima dell'uscita
+	if T > 1.3 and T < 3.2:
+		var o := clampf((T - 1.3) / 0.25, 0, 1)
+		for sx in [-20, 20]:
+			c.draw_set_transform(Vector2(hx + sx, g + 14 - 20 * clampf((T - 1.3) / 1.6, 0, 1)), 0, Vector2(1, o))
+			c.draw_circle(Vector2.ZERO, 11, Color("fff7c0")); c.draw_circle(Vector2(-3, 1), 5, Color("e01e2e")); c.draw_circle(Vector2(-3, 1), 2, Color("1a0c14"))
+			c.draw_set_transform(Vector2.ZERO)
+	# Totti arriva di corsa e si ferma
+	var x := lerpf(-40, ox(), clampf(T / 1.0, 0, 1))
+	var f := int(T * 14) % 6 if T < 1.0 else (6 if T > 3.2 and T < 3.6 else 14)
+	var y := g - 16.0 - (26.0 * sin(clampf((T - 3.2) / 0.4, 0, 1) * PI) if T > 3.2 else 0.0)
+	c.draw_set_transform(Vector2(x, y), 0, Vector2(1.5, 1.5))
+	if T < 1.0 or f == 6:
+		c.draw_texture_rect_region(Art.t("totti_" + skin.id), Rect2(-24, -36, 48, 48), Rect2(f * 48, 0, 48, 48))
+	else:
+		c.draw_texture_rect_region(Art.t("big_" + skin.id), Rect2(-24, -36, 48, 48), Rect2(5 * 144, 0, 144, 144))
+	c.draw_set_transform(Vector2.ZERO)
+	if T > 1.2 and T < 2.9:
+		_talk(Vector2(maxf(x + 40, 190), g - 130), "MA CHE E' STA PUZZA?", (T - 1.2) * 26, Vector2(x + 14, g - 66))
+	if T > 4.2 and T < 5.7:
+		_talk(Vector2(minf(hx - 60, v.x - 190), 58), "SQUIT! QUA SOTTO COMANNO IO!", (T - 4.2) * 30, Vector2(hx - 60, 118))
+	var pt := Art.t("parts")
+	for p in parts:
+		var s := scr(p[0])
+		var sz: float = 16.0 * p[6]
+		c.draw_texture_rect_region(pt, Rect2(s - Vector2(sz, sz) / 2, Vector2(sz, sz)), Rect2(p[4] * 12, 0, 12, 12), p[5])
+	# bande da cinema e cartello col nome
+	var bh := 26.0 * clampf(T / 0.4, 0, 1)
+	c.draw_rect(Rect2(-20, -20, v.x + 40, bh + 20), Color.BLACK); c.draw_rect(Rect2(-20, v.y - bh, v.x + 40, bh + 40), Color.BLACK)
+	if T > 5.6:
+		var k := 1.0 + 1.6 * pow(maxf(0.0, 1.0 - (T - 5.6) / 0.16), 2)
+		c.draw_rect(Rect2(-20, v.y * 0.5 - 40, v.x + 40, 74), Color(0.04, 0.02, 0.06, 0.82))
+		c.draw_rect(Rect2(-20, v.y * 0.5 - 40, v.x + 40, 4), Color("7cc4f0")); c.draw_rect(Rect2(-20, v.y * 0.5 + 30, v.x + 40, 4), Color.WHITE)
+		c.draw_set_transform(Vector2(v.x / 2, v.y * 0.5 + 8), 0, Vector2(k, k))
+		for q in 2:
+			var tx: String = ["ER TOPO LAZIALE", "RE DELLE FOGNE, LADRO DE FORMAGGIO"][q]
+			var fz: int = [26, 9][q]
+			c.draw_string_outline(Art.title, Vector2(-300, [0, 17][q]), tx, HORIZONTAL_ALIGNMENT_CENTER, 600, fz, 8, Color("1a0510"))
+			c.draw_string(Art.title, Vector2(-300, [0, 17][q]), tx, HORIZONTAL_ALIGNMENT_CENTER, 600, fz, [Color("7cc4f0"), Color.WHITE][q])
+		c.draw_set_transform(Vector2.ZERO)
+	if flash > 0:
+		c.draw_rect(Rect2(-20, -20, v.x + 40, v.y + 40), Color(flash_c.r, flash_c.g, flash_c.b, flash * 0.6))
+
 func _draw_world() -> void:
 	var c := world
+	if state == "intro":
+		_draw_intro()
+		return
 	var v := vs()
 	if Save.d.shake and shake > 0:
 		c.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 7
@@ -810,7 +980,7 @@ func _draw_world() -> void:
 		var s1 := scr(Vector2(p.y, 0)).x
 		_ground(a, min(s0, v.x + 20), gt, true, g)
 		c.draw_rect(Rect2(s0, g + 6, s1 - s0, 80), Color(0.06, 0.0, 0.05, 0.92))
-		c.draw_rect(Rect2(s0, g + 34 - pulse * 4, s1 - s0, 60), Color(0.9, 0.15, 0.1, 0.35 + pulse * 0.25))
+		c.draw_rect(Rect2(s0, g + 34 - pulse * 4, s1 - s0, 60), Color(0.9, 0.15, 0.1, 0.35 + pulse * 0.25) if theme != 9 else Color(0.45, 0.85, 0.15, 0.6 + pulse * 0.25))
 		c.draw_rect(Rect2(s0, g, 3, 80), acc.darkened(0.4)); c.draw_rect(Rect2(s1 - 3, g, 3, 80), acc.darkened(0.4))
 		a = s1
 	_ground(max(a, -20.0), v.x + 20, gt, true, g)
@@ -838,6 +1008,8 @@ func _draw_world() -> void:
 		c.draw_string_outline(Art.title, tp, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color("1a0510"))
 		c.draw_string(Art.title, tp, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffe066"))
 		info_l.text = ""
+	if boss_on() and rat:
+		_draw_boss(b, pulse)
 	# oggetti
 	var j := sim.lo
 	while j > 0 and lv.objs[j - 1].x + lv.objs[j - 1].w > left:
@@ -873,8 +1045,11 @@ func _draw_world() -> void:
 			Sim.BALL:
 				var p := scr(Sim.obj_pos(o, b))
 				if p.x < v.x + 30 and p.x > -30 and (not boss_on() or p.x < boss_pos().x - 20):
+					if rat and o.a >= 4.0 and o.y < 0.7:      # topini a tutta velocita'
+						c.draw_texture_rect_region(Art.t("minirat"), Rect2(p + Vector2(-22, -19 - 3 * absf(sin(b * TAU))), Vector2(44, 32)), Rect2((int(b * 8) % 2) * 44, 0, 44, 32))
+						continue
 					c.draw_set_transform(p, -b * 5, Vector2(0.95, 0.95))
-					c.draw_texture(Art.t("ball"), Vector2(-17, -17))
+					c.draw_texture(Art.t("cheese" if rat else "ball"), Vector2(-17, -17))
 					c.draw_set_transform(Vector2.ZERO)
 			Sim.PAD:
 				var sq := 1.0 + (0.8 * exp(-(b - o.used_at) * 5) if o.used else pulse * 0.25)
@@ -920,26 +1095,16 @@ func _draw_world() -> void:
 			c.draw_rect(Rect2(-7, -7, 14, 14), Color("0a3a1a")); c.draw_rect(Rect2(-5, -5, 10, 10), Color("4fe07a"))
 			c.draw_set_transform(Vector2.ZERO)
 	# boss
-	if boss_on():
+	if boss_on() and rat:
+		var lw := 220.0
+		var f := float(lv.hp - sim.kicks) / lv.hp
+		c.draw_rect(Rect2(v.x / 2 - lw / 2 - 3, 68, lw + 6, 14), Color("14060e"))
+		c.draw_rect(Rect2(v.x / 2 - lw / 2, 71, lw * f, 8), Color("7cc4f0") if f > 0.34 else Color("ff5a4a"))
+		c.draw_rect(Rect2(v.x / 2 - lw / 2, 71, lw * f, 3), Color(1, 1, 1, 0.45))
+	if boss_on() and not rat:
 		for q in lv.hp:      # energia: un pallone per ogni colpo
 			c.draw_texture_rect_region(Art.t("parts"), Rect2(v.x / 2 - lv.hp * 9 + q * 18, 68, 16, 16), Rect2(24, 0, 12, 12), Color.WHITE if q < lv.hp - sim.kicks else Color(0.3, 0.1, 0.2, 0.6))
-		var p := boss_pos()
-		var ph := 0
-		if boss_hit < 0.45 or boss_dead > 0:
-			ph = 1
-		elif fposmod(b, 2.0) < 0.6:
-			ph = 2
-		var s := 1.0 + pulse * 0.05
-		var rot := sin(b * PI * 0.5) * 0.12
-		if boss_dead > 0:
-			s = 1.0 + boss_dead * 0.35 + sin(boss_dead * 40) * 0.06
-			rot = boss_dead * 5
-			p += Vector2(-boss_dead * 60, -sin(boss_dead * PI) * 60)
-			if int(boss_dead * 60) % 5 == 0:
-				_emit(Vector2(X + (p.x - ox()) / TS, (g - p.y) / TS), 6, [1, 2, 4][randi() % 3], Color.WHITE, 9.0)
-		c.draw_set_transform(p, rot, Vector2(s, s))
-		c.draw_texture(Art.t("boss%d" % ph), Vector2(-82, -82))
-		c.draw_set_transform(Vector2.ZERO)
+		_draw_boss(b, pulse)
 	for q in shots:
 		var p: Vector2 = q.p.lerp(boss_pos(), q.t) - Vector2(0, sin(q.t * PI) * 50)
 		c.draw_set_transform(p, q.t * 14)
@@ -1102,7 +1267,7 @@ func _draw_player(b: float) -> void:
 		c.draw_string(Art.title, p + Vector2(-8, -44), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("4fe07a"))
 
 func _draw_glow() -> void:
-	if Save.d.lowfx:
+	if Save.d.lowfx or state == "intro":
 		return
 	var gl := Art.t("glow")
 	var pulse := exp(-4.0 * fposmod(beat_now(), 1.0))

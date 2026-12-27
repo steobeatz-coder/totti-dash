@@ -5,7 +5,7 @@ var path := "user://totti_dash.cfg"
 var d := {}
 
 const DEF := {
-	best = {}, practice = {}, done = {}, attempts = {}, jumps = 0, deaths = 0, survival = [], secret = false, dlc = false, custom = [], last = 0, seen = [],
+	best = {}, practice = {}, done = {}, attempts = {}, jumps = 0, deaths = 0, survival = [], secret = false, dlc = false, custom = [], ver = 1, last = 0, seen = [],
 	skin = 0, trail = 0, part = 0, anim = 0,
 	music = 0.8, sfx = 0.9, offset = 0, shake = true, lowfx = false, vibra = true}
 
@@ -22,6 +22,10 @@ func load_all() -> void:
 			var val = c.get_value("s", k, null)
 			if val != null and (typeof(val) == typeof(DEF[k]) or (typeof(val) in [TYPE_INT, TYPE_FLOAT] and typeof(DEF[k]) in [TYPE_INT, TYPE_FLOAT])):
 				d[k] = val
+	if d.ver < 2:                  # 1.4: nuova maglia in elenco, le skin del codice slittano di uno
+		if d.dlc and int(d.skin) >= 11:
+			d.skin = int(d.skin) + 1
+		d.ver = 2
 
 func save_all() -> void:
 	var c := ConfigFile.new()

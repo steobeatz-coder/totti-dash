@@ -32,7 +32,7 @@ var field := 0
 var work := {}
 const MBPM := 108.0
 const CATS := ["skin", "trail", "part", "anim"]
-const CARDS := [["LEVELS", "levels", 0, "9 partite a tempo"], ["PRACTICE", "practice", 1, "coi checkpoint"], ["SOPRAVVIVENZA", "surv", 2, "quanto duri?"], ["ALLENAMENTO", "drills", 3, "impara le mosse"],
+const CARDS := [["LEVELS", "levels", 0, "10 partite a tempo"], ["PRACTICE", "practice", 1, "coi checkpoint"], ["SOPRAVVIVENZA", "surv", 2, "quanto duri?"], ["ALLENAMENTO", "drills", 3, "impara le mosse"],
 	["SPOGLIATOIO", "looks", 4, "maglie e scie"], ["CLASSIFICA", "scores", 5, "i tuoi record"], ["CODICI", "codes", 6, "hai un codice?"], ["SETTINGS", "settings", 7, "audio e altro"], ["CREDITS", "credits", 8, "chi l'ha fatto"]]
 
 func _ready() -> void:
@@ -43,10 +43,10 @@ func _ready() -> void:
 	hero.draw.connect(_draw_hero)
 	add_child(layer)
 	layer.add_child(hero)
-	sel = clampi(int(Save.d.last), 0, 8)
+	sel = clampi(int(Save.d.last), 0, 9)
 	if page == "levels":
 		practice = arg >= 100
-		sel = clampi(arg % 100, 0, 8)
+		sel = clampi(arg % 100, 0, 9)
 	Snd.menu()
 	get_viewport().size_changed.connect(func(): show_page(page))
 	show_page(page)
@@ -236,14 +236,14 @@ func _home() -> void:
 		open(CARDS[i][1]))
 
 func next_level() -> int:
-	var l: int = clampi(int(Save.d.last), 0, 8)
+	var l: int = clampi(int(Save.d.last), 0, 9)
 	if Demo.on:
 		if not l in Demo.LEVELS:
 			l = 0
 		if Save.d.done.has(Game.data.levels[l].id) and Demo.next(l) > 0:
 			l = Demo.next(l)
 		return l
-	if Save.d.done.has(Game.data.levels[l].id) and l < 8:
+	if Save.d.done.has(Game.data.levels[l].id) and l < 9:
 		return l + 1
 	return l
 
@@ -570,10 +570,10 @@ func _scores() -> void:
 		UI.label(root, s, Rect2(x + 24, 88 + q * 20.5, 250, 20), 15, "ffffff" if q else "ffe066", HORIZONTAL_ALIGNMENT_LEFT)
 	UI.panel(root, Rect2(x + 296, 56, 284, 250))
 	UI.label(root, "LIVELLI", Rect2(x + 296, 66, 284, 18), 10, "ffd257", HORIZONTAL_ALIGNMENT_CENTER, true)
-	for q in 9:
+	for q in 10:
 		var l: Dictionary = Game.data.levels[q]
-		UI.label(root, l.name.capitalize() if l.name != "SPQR" else l.name, Rect2(x + 312, 88 + q * 19.5, 170, 20), 15, "ffffff", HORIZONTAL_ALIGNMENT_LEFT)
-		UI.label(root, "%d%%  (%d)" % [Save.best(l.id), int(Save.d.attempts.get(l.id, 0))], Rect2(x + 470, 88 + q * 19.5, 96, 20), 15, "7dffa0" if Save.best(l.id) >= 100 else "ffe066", HORIZONTAL_ALIGNMENT_RIGHT)
+		UI.label(root, l.name.capitalize() if l.name != "SPQR" else l.name, Rect2(x + 312, 84 + q * 18.8, 170, 20), 15, "ffffff", HORIZONTAL_ALIGNMENT_LEFT)
+		UI.label(root, "%d%%  (%d)" % [Save.best(l.id), int(Save.d.attempts.get(l.id, 0))], Rect2(x + 470, 84 + q * 18.8, 96, 20), 15, "7dffa0" if Save.best(l.id) >= 100 else "ffe066", HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.label(root, "Salti: %d    Morti: %d" % [int(Save.d.jumps), int(Save.d.deaths)], Rect2(x + 296, 276, 284, 20), 15)
 
 # ------------------------------------------------------------ IMPOSTAZIONI
