@@ -88,7 +88,7 @@ func run() -> void:
 		await tap(m.screen.hero_p - Vector2(0, 60), 0.03)
 	chk("easter egg skin marziano", Save.d.secret)
 	# tocco reale: salto, morte, riavvio
-	await press("PLAY")
+	await press("GIOCA")
 	await wait(1.2)
 	var g: Game = m.screen
 	chk("PLAY avvia il livello 1", g is Game and g.idx == 0)

@@ -54,3 +54,12 @@ static func cur(cat: String) -> Dictionary:
 	var l: Array = list(cat)
 	var e: Dictionary = l[clampi(int(Save.d[cat]), 0, l.size() - 1)]
 	return e if Save.ok(e.c) else l[0]
+
+const ORDER := ["capitano", "cubo", "pixel", "gladiatore", "robot", "fantasma", "vulcano", "imperatore", "oro", "spaziale", "ragno", "suppli", "skater"]
+## Ritratto fermo (dal foglio leggero, senza caricare la skin intera).
+static func portrait(o: CanvasItem, id: String, r: Rect2, col := Color.WHITE) -> void:
+	var i := ORDER.find(id)
+	if i >= 0:
+		o.draw_texture_rect_region(Art.t("cards"), r, Rect2(i % 4 * 256, i / 4 * 256, 256, 256), col)
+	else:
+		Art.big(o, Art.t("big_" + id), 0, r, col)

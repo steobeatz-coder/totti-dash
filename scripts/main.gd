@@ -8,21 +8,23 @@ func _ready() -> void:
 	get_tree().set_auto_accept_quit(true)
 	Input.use_accumulated_input = false
 	randomize()
+	Fx.quality.call_deferred()
 	var cl := CanvasLayer.new()
 	cl.layer = 100
 	add_child(cl)
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;uniform float r=1.0;uniform vec2 s=vec2(640.,360.);void fragment(){vec2 p=(floor(UV*s/6.)*6.-s*.5);float a=atan(p.y,p.x);float d=length(p)/length(s*.5);float e=r+.05*cos(a*5.+r*6.)*step(.01,r);COLOR=vec4(mix(vec3(.64,.09,.17),vec3(.97,.7,.11),step(d,e+.06)),step(e,d));}"
+	sh.code = "shader_type canvas_item;uniform float r=1.0;uniform vec2 s=vec2(640.,360.);void fragment(){vec2 p=UV*s-s*.5;float d=length(p)/length(s*.5);float a=atan(p.y,p.x);float e=r+.035*cos(a*5.+r*5.)*step(.01,r);float w=fwidth(d)*1.5;float o=smoothstep(e-w,e+w,d);float g=smoothstep(e+.07-w,e+.07+w,d);float ray=.5+.5*sign(sin(a*14.+r*3.));vec3 bg=mix(vec3(.62,.04,.14),vec3(.78,.08,.18),ray);COLOR=vec4(mix(vec3(1.,.76,.14),bg,g),o);}"
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	cover.material = m
 	cl.add_child(cover)
 	_iris(1.2)
 	show_screen(Menu.new())
-	if OS.get_cmdline_user_args().has("--test"):       # solo sviluppo: i test non sono inclusi nell'APK
-		add_child(load("res://tests/driver.gd").new())
+	for k in ["test", "tour"]:                  # solo sviluppo: i test non sono inclusi nell'APK
+		if OS.get_cmdline_user_args().has("--" + k):
+			add_child(load("res://tests/%s.gd" % ("driver" if k == "test" else k)).new())
 
 func _iris(v: float) -> void:
 	(cover.material as ShaderMaterial).set_shader_parameter("r", v)
@@ -50,6 +52,7 @@ func go(make: Callable) -> void:
 	t.tween_callback(func(): busy = false)
 
 func play(mode: String, idx: int) -> void:
+	await Painter.prepare(self)          # skin create dal giocatore: si colorano qui, a schermo coperto
 	go(func():
 		var g := Game.new()
 		g.mode = mode
